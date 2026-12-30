@@ -83,6 +83,13 @@ def zip64_end(base, saturate=False):
 
 def small():
     OUT.mkdir(exist_ok=True)
+    prefix = b"folder/" * 72
+    keys = [prefix + bytes([i]) for i in range(31, -1, -1)]
+    keys[::7] = [prefix + b"\xff"] * len(keys[::7])
+    keys += [b"", b"\0", prefix, prefix + b"\xff\0"]
+    (OUT / "name-index.zip").write_bytes(classic([
+        dict(name=key, method=0, data=bytes([i])) for i, key in enumerate(keys)
+    ]))
     (OUT / "mixed.zip").write_bytes(classic([
         dict(name=b"x", data=b"first", method=0, note=b"note",
              local=le("HHB", 0x1234, 1, 7), central=le("HHB", 0x1234, 1, 8)),

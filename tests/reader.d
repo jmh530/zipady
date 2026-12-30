@@ -87,6 +87,38 @@ private void expect(ZipStatus code, scope void delegate() @safe action) @safe
     assert(false, "Missing ZipException");
 }
 
+@safe unittest
+{
+    auto a = openZip(fixture("name-index"));
+    scope(exit) a.close();
+    const index = a;
+    auto entries = index.entries;
+    assert(entries.length == 36);
+    foreach (e; entries)
+    {
+        // Use an independent caller buffer and compare with a linear scan.
+        auto key = e.rawName.dup;
+        auto matches = index.findAll(key);
+        size_t n;
+        foreach (candidate; entries)
+            if (candidate.rawName == key)
+                assert(matches[n++] is candidate);
+        assert(n == matches.length);
+        if (n == 1)
+            assert(index.requireOne(e.name) is e);
+        else
+        {
+            assert(n == 5);
+            expect(ZipStatus.ambiguous, { index.find(key); });
+        }
+        assert(a.readAll(e) == [cast(ubyte) e.index]);
+    }
+    assert(index.requireOne("").index == 32);
+    assert(index.requireOne("\0").index == 33);
+    auto tooLong = new ubyte[ushort.max + 1];
+    assert(index.find(tooLong) is null && !index.findAll(tooLong).length);
+}
+
 // This code must compile with both compilers, including all error paths.
 private ZipStatus consume(EntryCursor stream, CompressedCursor raw) @safe nothrow @nogc
 {

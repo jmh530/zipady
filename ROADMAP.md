@@ -11,6 +11,6 @@ The first release focuses on reading selected members of local ZIP and ZIP64 fil
 ## Further reader work
 
 - Extend the [six-producer compatibility checks](docs/validation.md#producer-compatibility) with Java and Go archives when those toolchains are available. Check raw payloads and record boundaries before relaxing validation rules.
-- Profile index construction for shuffled names with long common prefixes. The [directory measurements](docs/validation.md#directory-scalability) show lower peak memory and longer open times than std.zip at 100,000 entries. Preserve duplicate ordering and byte-exact lookup when evaluating changes.
+- The [name index profile](docs/validation.md#name-index-profile) covers opening an archive and looking up one member. Measure repeated lookups and duplicate-heavy directories if those workloads become important.
 
 Writing, editing and filesystem extraction are outside 0.1.0. No later release is scheduled.

@@ -5,7 +5,7 @@ import zipio.types;
 import zipio.file;
 import zipio.format;
 import zipio.cursor;
-import std.algorithm : sort;
+import std.algorithm : cmp, sort;
 
 @safe:
 
@@ -32,8 +32,41 @@ final class ZipArchive
         scope(failure) close();
         ordered = indexDirectory(file, options, note);
         byName = ordered.dup;
-        sort!((a, b) => a.rawName == b.rawName ? a.index < b.index :
-            a.rawName < b.rawName)(byName);
+        foreach (e; byName) e.nameHash = hashOf(e.rawName);
+        sort!nameLess(byName);
+    }
+
+    // Compare long shared prefixes only on a hash tie. Both sorting and
+    // searching use the full name to distinguish entries with the same hash.
+    private static int compareName(const ZipEntry e, size_t hash, scope const(ubyte)[] key)
+    {
+        if (e.nameHash != hash) return e.nameHash < hash ? -1 : 1;
+        return cmp(e.rawName, key);
+    }
+
+    private static bool nameLess(const ZipEntry a, const ZipEntry b)
+    {
+        auto order = compareName(a, b.nameHash, b.rawName);
+        return order ? order < 0 : a.index < b.index;
+    }
+
+    unittest
+    {
+        // Force a tie independently of the runtime's hash implementation.
+        ZipEntry[] entries;
+        foreach (i, name; ["a\xff", "a", "a\0", "a", "a\x80"])
+        {
+            auto e = new ZipEntry;
+            e.header.rawName = cast(immutable(ubyte)[]) name;
+            e.ordinal = i;
+            e.nameHash = 42;
+            entries ~= e;
+        }
+        sort!nameLess(entries);
+        foreach (i, ordinal; [1, 3, 2, 4, 0])
+            assert(entries[i].index == ordinal);
+        assert(compareName(entries[0], 42, entries[1].rawName) == 0);
+        assert(compareName(entries[0], 42, entries[2].rawName) < 0);
     }
 
     /// All active cursors become unusable. Close those separately to free native state.
@@ -79,11 +112,13 @@ final class ZipArchive
     private size_t lowerBound(scope const(ubyte)[] key) const
     {
         ensureOpen();
+        if (key.length > ushort.max) return byName.length;
+        auto hash = hashOf(key);
         size_t lo, hi = byName.length;
         while (lo < hi)
         {
             auto mid = lo + (hi - lo) / 2;
-            if (byName[mid].rawName < key) lo = mid + 1;
+            if (compareName(byName[mid], hash, key) < 0) lo = mid + 1;
             else hi = mid;
         }
         return lo;

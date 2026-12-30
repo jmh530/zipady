@@ -7,7 +7,7 @@ Local checks on 2026-12-30. The initial directory was empty, without Git metadat
 The reference is [PKWARE APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/APPNOTE/APPNOTE-6.3.10.TXT), especially §§4.3.7–4.3.9, 4.3.12–4.3.16, 4.4 and 4.5.3. The package import, named options, ordinary D slices, scoped close and small external DUB project follow patterns in the local dstan, cmdstand, nloptd and mir-stat checkouts.
 
 - Search the final 22 + 65,535 bytes. For each marker whose comment ends exactly at EOF, check the central span, disk and count against the end record or ZIP64 end structures. For competing spans, walk the declared number of headers in windows of at most 4 KiB. Their signatures and record lengths must account for the exact span. Reject remaining ambiguity. Probes respect the entry and directory limits and skip construction of a second index. A classic count of 65,535 is legal when the geometry and parsed count agree. In ZIP64, check any unsaturated classic values against their replacements.
-- Parse each bounded central extra as length-delimited fields. Resolve sentinel values in specification order. Use one physical index to establish record bounds and one byte-sorted index to find names. Duplicate names retain their central ordinals. Shared starts and even minimum spans that cross the next record are rejected on open.
+- Parse each bounded central extra as length-delimited fields. Resolve sentinel values in specification order. Use physical order to establish record bounds. Sort the separate name index by cached `hashOf(rawName)`, then by the complete bytes and central ordinal. Lookup checks the original bytes even when hashes match. Duplicate names retain their central order. Shared starts and even minimum spans that cross the next record are rejected on open.
 - Validate the actual name, variable lengths, flags, method, sizes, CRC and any descriptor on selection. Local timestamps and extra bytes remain independent. Bit 3 permits zero placeholders. Local ZIP64 sizes occur as a pair. Local ZIP64 or a central size sentinel requires 64-bit descriptor sizes. A ZIP64 end record or offset also allows wide descriptors alongside classic ones. Test the optional marker and CRC separately at the exact payload endpoint. A CRC equal to the marker is legal.
 - When both widths are possible for empty output, a wide descriptor can start with a complete narrow one. Accept the narrow form only if it ends at the next record. Otherwise require a complete matching wide descriptor. This rejects ambiguous padding after an empty narrow descriptor. Removing the entire final eight bytes of a wide descriptor can produce a byte-identical valid narrow record.
 - Windows uses a synchronous `ReadFile` handle and explicit `OVERLAPPED` offsets. POSIX uses `pread` and requests close-on-exec atomically at open. The POSIX unit test checks `FD_CLOEXEC` on the resulting descriptor. The Darwin flag follows [Apple's fcntl.h](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/fcntl.h). Endpoints are checked by subtraction before addition. The ratio test avoids multiplication. Input and output accounting use independent 64-bit counts, including on Windows where zlib totals can wrap.
@@ -180,24 +180,43 @@ python3 tools/measure.py build/measure-linux --directory
 
 The directory benchmark uses empty Store members with unique ASCII names. It first increases the count with 16-byte names, then fixes the count at 100,000 and increases the name length. The names are shuffled decimal numbers padded on the left with zeros, so the longer names also share longer prefixes. Each directory record takes 46 bytes plus the name. The 100,000-entry files use ZIP64 end records.
 
-Both readers open the file, build their index, return the count and look up the last entry by name. The driver checks the count and central ordinal on every run. No payload is expanded. The table reports median process peak memory and elapsed time from five pairs after one warmup, using the reader at `59f8d21`, LDC 1.43.0 and native storage on each host.
+Both readers open the file, build their index, return the count and look up the last entry by name. The driver checks the count and central ordinal on every run. No payload is expanded. The table reports median process peak memory and elapsed time from five pairs after one warmup, using the cached name hashes, LDC 1.43.0 and native storage on each host.
 
 | Platform | Entries | Name bytes | zipio MiB | std.zip MiB | zipio ms | std.zip ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Windows | 1,000 | 16 | 5.39 | 5.41 | 0.695 | 0.652 |
-| Windows | 10,000 | 16 | 8.18 | 9.60 | 7.377 | 4.983 |
-| Windows | 100,000 | 16 | 31.86 | 41.79 | 102.365 | 51.810 |
-| Windows | 100,000 | 128 | 42.57 | 63.18 | 163.892 | 65.489 |
-| Windows | 100,000 | 512 | 79.20 | 136.52 | 308.526 | 103.327 |
-| WSL | 1,000 | 16 | 3.24 | 3.41 | 0.498 | 0.644 |
-| WSL | 10,000 | 16 | 5.94 | 7.21 | 8.228 | 6.056 |
-| WSL | 100,000 | 16 | 29.58 | 40.59 | 83.284 | 61.319 |
-| WSL | 100,000 | 128 | 40.30 | 62.03 | 105.664 | 75.854 |
-| WSL | 100,000 | 512 | 76.96 | 135.34 | 229.858 | 106.276 |
+| Windows | 1,000 | 16 | 5.39 | 5.41 | 0.359 | 0.623 |
+| Windows | 10,000 | 16 | 8.18 | 9.60 | 3.070 | 4.963 |
+| Windows | 100,000 | 16 | 31.87 | 41.90 | 36.131 | 64.487 |
+| Windows | 100,000 | 128 | 42.54 | 63.25 | 42.032 | 72.162 |
+| Windows | 100,000 | 512 | 79.23 | 136.52 | 70.526 | 110.630 |
+| WSL | 1,000 | 16 | 3.29 | 3.41 | 0.329 | 0.605 |
+| WSL | 10,000 | 16 | 5.92 | 7.24 | 4.008 | 6.395 |
+| WSL | 100,000 | 16 | 29.48 | 40.60 | 40.831 | 59.273 |
+| WSL | 100,000 | 128 | 40.23 | 61.97 | 50.702 | 73.378 |
+| WSL | 100,000 | 512 | 76.97 | 135.38 | 83.785 | 106.710 |
 
-At 100,000 entries, zipio used less peak memory and took longer than std.zip for each name length. With 512-byte names, zipio read 55,865,633 logical bytes and std.zip read the full 110,000,098 bytes. At 1,000 entries the directory fits in the tail search. Reading the directory again brought zipio to 127,557 logical bytes for a 108,022-byte file.
+At 100,000 entries, zipio used less peak memory and opened faster than std.zip at each measured name length. With 512-byte names, zipio read 55,865,633 logical bytes and std.zip read the full 110,000,098 bytes. At 1,000 entries the directory fits in the tail search. Reading the directory again brought zipio to 127,557 logical bytes for a 108,022-byte file.
 
 The 55,800,000-byte directory fits the default 64 MiB directory limit, while the whole zipio process peaked above 76 MiB on both hosts. Set both `maxDirectoryBytes` and `maxEntries` when budgeting for metadata. These timings include index construction and cannot predict the cost of a second lookup on an open archive.
+
+### Name index profile
+
+On Windows, a temporary build of `b2997a6` timed stages with `StopWatch` across five runs after a warmup. For 100,000 shuffled names of 512 bytes, median times were 19.9 ms to locate and read the directory, 17.4 ms to parse entries, 3.7 ms to sort and check physical offsets and 280.1 ms to copy and sort the name index. Moving the distinguishing digits to the beginning of the same length names reduced the name stage to 71.1 ms.
+
+The reader now computes a hash once per indexed name and once per lookup. The sort only compares bytes on a hash tie. Each entry stores one extra `size_t`. The public API, central order and file reads are unchanged. The tests force ties without relying on a particular D runtime hash function and compare lookup results with a linear scan.
+
+For a direct comparison, two uninstrumented Windows release builds read the same 100,000-entry files. These medians use six alternating pairs after one warmup pair, separately from the std.zip comparison above.
+
+| Name layout | Before (`b2997a6`) ms | Cached hash ms |
+| --- | ---: | ---: |
+| Shuffled, 16 bytes | 142.2 | 41.1 |
+| Shuffled, 128 bytes | 191.0 | 45.5 |
+| Shuffled, 512 bytes | 329.2 | 72.8 |
+| Shuffled, 512 bytes with differing digits first | 113.4 | 70.0 |
+| Shuffled paths across 97 folders | 104.2 | 35.5 |
+| Already sorted, 16 bytes | 41.6 | 36.9 |
+
+The largest improvement was for long shared prefixes. Already sorted input benefited less. On the shuffled 512-byte case, both builds peaked near 79 MiB. Exact memory effects depend on allocator size classes. Repeated lookups and directories dominated by duplicates remain separate workloads.
 
 ## Remaining limits and risks
 

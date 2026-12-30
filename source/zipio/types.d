@@ -70,7 +70,7 @@ final class ZipEntry
     {
         ZipHeader header;
         ulong compressed, expanded, offset, bound;
-        size_t ordinal;
+        size_t ordinal, nameHash;
         ushort madeBy, internalAttrs;
         uint externalAttrs;
         bool mayUseWideDescriptor;
