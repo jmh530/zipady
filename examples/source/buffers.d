@@ -32,3 +32,19 @@ void inspectBuffers(ZipArchive archive, ZipEntry entry) @safe
     enforce(decoded.verified);
     writeln(wireSize, " compressed bytes, ", outputSize, " verified decoded bytes");
 }
+
+// This consumer's tests must run without access to the library's testdata.
+unittest
+{
+    import std.file : remove, tempDir, write;
+    import std.path : buildPath;
+    import std.uuid : randomUUID;
+
+    auto path = buildPath(tempDir(), randomUUID().toString ~ ".zip");
+    write(path, x"504b0506 00000000 00000000 00000000 00000000 0000");
+    scope(exit) remove(path);
+    auto archive = openZip(path);
+    scope(exit) archive.close();
+    assert(archive.length == 0);
+    assert(archive.find("missing") is null);
+}

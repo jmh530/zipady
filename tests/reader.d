@@ -1,4 +1,5 @@
-module zipio.tests;
+/// Compiled only by the root DUB unittest configuration.
+module reader_tests;
 
 version (unittest):
 

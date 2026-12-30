@@ -9,4 +9,5 @@
 *.exe
 /zipio-test-*
 /examples/zipio-consumer
+/examples/zipio-consumer-test-*
 /build/

@@ -92,6 +92,7 @@ Supports single-disk, unencrypted Store and DEFLATE archives with classic or ZIP
 dub test --compiler=dmd --skip-registry=all
 dub test --compiler=ldc2 --skip-registry=all
 cd examples
+dub test --combined --skip-registry=all
 dub run --skip-registry=all -- ../testdata/mixed.zip
 dub run --skip-registry=all -- ../testdata/mixed.zip forced
 dub run --skip-registry=all -- ../testdata/refill.zip x --buffers

@@ -3,5 +3,9 @@
     "description": "Selective, file-backed ZIP and ZIP64 reading for D",
     "license": "BSL-1.0",
     "importPaths": ["source"],
-    "targetType": "library"
+    "targetType": "library",
+    "configurations": [
+        { "name": "library" },
+        { "name": "unittest", "sourceFiles": ["tests/reader.d"] }
+    ]
 }

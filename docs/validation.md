@@ -23,12 +23,14 @@ The reference is [PKWARE APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/APP
 
 DUB 1.42.0 on both hosts. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8. Python 3.14.7 on Windows generated the offline and large fixtures. The benchmark used Python 3.14.7 on Windows and 3.10.6 under WSL. Python is only needed to regenerate fixtures or run measurements. No registry access is needed.
 
-From the checkout, run the following once per platform. The sandbox used a writable DUB cache under the checkout (`$env:DUB_HOME="$PWD/.dub/home"` in PowerShell, `export DUB_HOME="$PWD/.dub/linux"` under WSL). Put the desired compilers on PATH.
+From the checkout, run the following once per platform. Put the desired compilers on PATH. If Windows LDC reports an unrecognized file extension while building a DUB test runner, try a writable DUB cache path without spaces. The Windows consumer tests used a cache under the short form of `$env:TEMP`.
 
 ```sh
 dub test --compiler=dmd --skip-registry=all
 dub test --compiler=ldc2 --skip-registry=all
 cd examples
+dub test --compiler=dmd --skip-registry=all --combined
+dub test --compiler=ldc2 --skip-registry=all --combined
 dub run --compiler=dmd --skip-registry=all -- ../testdata/refill.zip x --buffers
 dub run --compiler=ldc2 --skip-registry=all -- ../testdata/refill.zip x --buffers
 cd ..
@@ -36,7 +38,11 @@ cd ..
 
 Both consumers reported 140,045 compressed bytes and 140,000 verified bytes. The explicit DUB import path avoids a Windows LDC response-file quoting problem with a trailing backslash inside a path containing spaces.
 
-[Offline tests](../source/zipio/tests.d) use [small fixtures](../testdata) and temporary copies. They cover strict prefixes of an archive, local and central corruption, ZIP64 overflow and count handling, a maximum comment, offset aliasing, duplicates, stale identities, raw names, tiny and interleaved buffers, GC during a read, multiple refills, exact raw payloads, placeholders, all four descriptor lengths, CRC equal to the marker, real zero CRC and incorrect zero CRC, short and long output, extra input, truncated or invalid DEFLATE, early close and limits. Regenerate with `python tools/fixtures.py` using Python 3.9 or newer. Compressed bytes can differ by zlib build.
+The root DUB `unittest` configuration includes the [offline reader tests](../tests/reader.d) and their [small fixtures](../testdata). The library configuration excludes this module. The consumer's combined build runs its own test with a temporary empty archive, without relying on the working directory or any library fixtures.
+
+The reader suite covers strict prefixes of an archive, local and central corruption, ZIP64 overflow and count handling, a maximum comment, embedded end markers and competing directories, offset aliasing, duplicates, stale identities, raw names, tiny and interleaved buffers, GC during a read, multiple refills, exact raw payloads, placeholders, all four descriptor lengths, CRC equal to the marker, real zero CRC and incorrect zero CRC, short and long output, extra input, truncated or invalid DEFLATE, early close and limits. Regenerate with `python tools/fixtures.py` using Python 3.9 or newer. Compressed bytes can differ by zlib build.
+
+For a separate compatibility check, Windows bsdtar 3.8.9 created archives from an empty file and a 12-byte text file with `--format=zip`, with and without `--options zip:zip64`. Both DMD and LDC builds verified the two members, reported 24-byte forced ZIP64 and 16-byte classic descriptors, and rejected a changed 64-bit uncompressed size in the empty member through both raw and decoded access.
 
 The macOS compile checks used Windows LDC. Repeat with the second target set to `x86_64-apple-macosx13.0`.
 
