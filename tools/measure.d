@@ -1,0 +1,89 @@
+/// One process per sample. Both branches materialize the same selected member.
+module measure;
+
+import zipio;
+import std.zip : PhobosZip = ZipArchive;
+import std.file : read;
+import std.bitmanip : littleEndianToNative;
+import std.digest.crc : CRC32;
+import std.datetime.stopwatch : StopWatch, AutoStart;
+import std.exception : enforce;
+import std.stdio : writefln;
+
+version (Windows)
+{
+    import core.sys.windows.winbase : GetCurrentProcess;
+    import core.sys.windows.psapi : PROCESS_MEMORY_COUNTERS, GetProcessMemoryInfo;
+    pragma(lib, "psapi");
+    ulong peakBytes()
+    {
+        PROCESS_MEMORY_COUNTERS counters;
+        counters.cb = counters.sizeof;
+        enforce(GetProcessMemoryInfo(GetCurrentProcess(), &counters, counters.cb) != 0);
+        return counters.PeakWorkingSetSize;
+    }
+}
+else version (linux)
+{
+    // VmHWM is scoped to this executable. ru_maxrss can include the
+    // launcher's memory usage between fork and exec.
+    ulong peakBytes()
+    {
+        import std.stdio : File;
+        import std.string : split;
+        import std.conv : to;
+        foreach (line; File("/proc/self/status").byLine())
+        {
+            auto fields = line.split();
+            if (fields.length >= 2 && fields[0] == "VmHWM:")
+                return fields[1].to!ulong * 1024;
+        }
+        throw new Exception("No process high water mark");
+    }
+}
+else
+{
+    import core.sys.posix.sys.resource : getrusage, RUSAGE_SELF, rusage;
+    ulong peakBytes()
+    {
+        rusage stats;
+        enforce(getrusage(RUSAGE_SELF, &stats) == 0);
+        version (OSX) return stats.ru_maxrss;
+        else return stats.ru_maxrss * 1024UL;
+    }
+}
+
+void main(string[] args)
+{
+    enforce(args.length == 3, "measure zipio|phobos ARCHIVE");
+    ulong bytes;
+    ubyte[] output;
+    uint expected;
+    auto clock = StopWatch(AutoStart.yes);
+    if (args[1] == "zipio")
+    {
+        auto archive = openZip(args[2]);
+        scope(exit) archive.close();
+        auto entry = archive.requireOne("selected");
+        expected = entry.crc32;
+        output = archive.readAll(entry);
+        bytes = archive.bytesRead;
+    }
+    else
+    {
+        enforce(args[1] == "phobos");
+        auto input = read(args[2]);
+        bytes = input.length;
+        auto archive = new PhobosZip(input);
+        auto member = archive.directory["selected"];
+        expected = member.crc32;
+        auto size = member.expandedSize;
+        output = archive.expand(member);
+        CRC32 crc;
+        crc.put(output);
+        enforce(output.length == size && littleEndianToNative!uint(crc.finish()) == expected);
+    }
+    clock.stop();
+    writefln("%s,%s,%s,%s,%s", bytes, peakBytes(), clock.peek.total!"usecs",
+        output.length, expected);
+}

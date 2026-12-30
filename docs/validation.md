@@ -1,0 +1,116 @@
+# zipio 0.1 validation
+
+Local checks on 2026-12-30. The initial directory was empty, without Git metadata, a project, a handoff or the context archive. The 17 pinned cases, design report and fixture CSV were unavailable. No pinned result is claimed. The offline corpus here is independent.
+
+## Reader decisions
+
+The reference is [PKWARE APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/APPNOTE/APPNOTE-6.3.10.TXT), especially §§4.3.7–4.3.9, 4.3.12–4.3.16, 4.4 and 4.5.3. The package import, named options, ordinary D slices, scoped close and small external DUB project follow patterns in the local dstan, cmdstand, nloptd and mir-stat checkouts.
+
+- Search the final 22 + 65,535 bytes. Require a single candidate with a comment ending exactly at EOF. Check the central span against the end record or the ZIP64 end record. A classic count of 65,535 is legal when the geometry and parsed count agree. In ZIP64, check any unsaturated classic values against their replacements.
+- Parse each bounded central extra as length-delimited fields. Resolve sentinel values in specification order. Use one physical index to establish record bounds and one byte-sorted index to find names. Duplicate names retain their central ordinals. Shared starts and even minimum spans that cross the next record are rejected on open.
+- Validate the actual name, variable lengths, flags, method, sizes, CRC and any descriptor on selection. Local timestamps and extra bytes remain independent. Bit 3 permits zero placeholders. Local ZIP64 sizes occur as a pair. Local ZIP64 or a central size sentinel selects 64-bit descriptor sizes. For ZIP64 solely on the central offset, accept a unique matching width. Test the optional marker and CRC separately. A CRC equal to the marker is legal. Descriptors are checked at the exact payload endpoint.
+- Windows uses a synchronous `ReadFile` handle and explicit `OVERLAPPED` offsets. POSIX uses `pread`. Endpoints are checked by subtraction before addition. The ratio test avoids multiplication. Input and output accounting use independent 64-bit counts, including on Windows where zlib totals can wrap.
+- Raw inflate uses `etc.c.zlib.inflateInit2(stream, -15)`. The native stream is allocated once with `calloc`, released by `inflateEnd` and `free`, with a finalizer as fallback. Native buffer pointers are cleared after each call. A private one-byte probe checks for additional output when the declared size is exhausted. Both unused buffered input and unread payload bytes fail verification. The running `std.digest.crc.CRC32` result is interpreted little-endian.
+- Trusted boundaries are confined to the OS file layer, transferring ownership of a fresh buffer to immutable storage, and zlib calls and storage. The public reading methods are callable from `@safe` code. The unit and external consumer loops compile with `@safe nothrow @nogc` for `tryReadInto`. This checks D GC allocation at compile time and does not measure native heap traffic.
+
+## Environment and results
+
+| Platform | DMD 2.114.0 | LDC 1.43.0 |
+| --- | --- | --- |
+| Windows 10 build 19045, x86-64 | Unit, external and large checks passed | Unit, external and large checks passed |
+| Ubuntu 22.04 under WSL2, Linux 6.18.58.1, x86-64 | Unit, external and large checks passed | Unit, external and large checks passed |
+| macOS 13 targets, arm64 and x86-64 | Unrun | Cross-compiled consumer and imported reader to object files only |
+
+DUB 1.42.0 on both hosts. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8. Python 3.14.7 on Windows generated the offline and large fixtures. The benchmark used Python 3.14.7 on Windows and 3.10.6 under WSL. Python is only needed to regenerate fixtures or run measurements. No registry access is needed.
+
+From the checkout, run the following once per platform. The sandbox used a writable DUB cache under the checkout (`$env:DUB_HOME="$PWD/.dub/home"` in PowerShell, `export DUB_HOME="$PWD/.dub/linux"` under WSL). Put the desired compilers on PATH.
+
+```sh
+dub test --compiler=dmd --skip-registry=all
+dub test --compiler=ldc2 --skip-registry=all
+cd examples
+dub run --compiler=dmd --skip-registry=all -- ../testdata/refill.zip x --buffers
+dub run --compiler=ldc2 --skip-registry=all -- ../testdata/refill.zip x --buffers
+cd ..
+```
+
+Both consumers reported 140,045 compressed bytes and 140,000 verified bytes. The explicit DUB import path avoids a Windows LDC response-file quoting problem with a trailing backslash inside a path containing spaces.
+
+[Offline tests](../source/zipio/tests.d) use [small fixtures](../testdata) and temporary copies. They cover strict prefixes of an archive, local and central corruption, ZIP64 overflow and count handling, a maximum comment, offset aliasing, duplicates, stale identities, raw names, tiny and interleaved buffers, GC during a read, multiple refills, exact raw payloads, placeholders, all four descriptor lengths, CRC equal to the marker, real zero CRC and incorrect zero CRC, short and long output, extra input, truncated or invalid DEFLATE, early close and limits. Regenerate with `python tools/fixtures.py` using Python 3.9 or newer. Compressed bytes can differ by zlib build.
+
+The macOS compile checks used Windows LDC. Repeat with the second target set to `x86_64-apple-macosx13.0`.
+
+```powershell
+ldc2 '-mtriple=arm64-apple-macosx13.0' '-Isource' '-i=zipio' '-c' '-singleobj' 'examples/source/app.d' 'examples/source/buffers.d' '-of=build\arm64.o'
+```
+
+## Opt-in boundary checks
+
+```sh
+python tools/fixtures.py --large build/large
+ldc2 -O3 -Isource -i=zipio tests/large.d -of=build/check-linux
+build/check-linux build/large
+dmd -O -Isource -i=zipio tests/large.d -ofbuild/check-dmd-linux
+build/check-dmd-linux build/large
+```
+
+On Windows use these compile and run commands after generation. The Windows generator marks the offset file sparse. On other systems use a filesystem supporting sparse holes. The offset fixture has a logical size above 4 GiB. The expansion test processes over 4 GiB of data and can take time.
+
+```powershell
+ldc2 '-O3' '-Isource' '-i=zipio' 'tests/large.d' '-of=build\large-check.exe'
+./build/large-check.exe build/large
+dmd '-O' '-Isource' '-i=zipio' 'tests/large.d' '-ofbuild\large-dmd.exe'
+./build/large-dmd.exe build/large
+```
+
+All four runs returned the same results.
+
+| Case | Observed |
+| --- | --- |
+| 65,534 / 65,535 / 65,536 members | Correct count, last lookup and verified empty output for each |
+| Sparse Store member | Local offset 4,294,967,419, payload `ok`, 65,731 bytes read |
+| Large DEFLATE member | 4,294,967,297 bytes verified through a 256 KiB buffer, final byte `!`, 4,240,188 bytes read |
+
+The large job raises the per-entry expansion cap to exactly the expected output size. It leaves the allocation ceiling unchanged. The count fixtures use Python's classic end records through 65,535, then ZIP64. The offset and expansion cases are independent.
+
+## Selective I/O and memory
+
+Create `build` first if skipping large tests. Run on a machine with room for approximately 290 MiB of benchmark inputs and the largest whole-file read.
+
+```sh
+ldc2 -O3 -release -Isource -i=zipio tools/measure.d -of=build/measure-linux
+python3 tools/measure.py build/measure-linux
+```
+
+```powershell
+ldc2 '-O3' '-release' '-Isource' '-i=zipio' 'tools/measure.d' '-of=build\measure.exe'
+python tools/measure.py build/measure.exe
+```
+
+[The generator](../tools/measure.py) holds two names and the selected 256 KiB pseudo-random DEFLATE member constant. It grows a separate stored member. [The executable](../tools/measure.d) times open, index, name lookup, full selected output and CRC verification. The Phobos branch uses `std.file.read`, `std.zip.ZipArchive`, `expand` and an explicit length and CRC32 check against the saved central values. The zipio branch uses `readAll`. Each run also checks selected length and CRC against Python. This compares the same successful work on valid unique names. It does not establish equivalent handling of malformed input.
+
+Each sample runs in a new process. One warmup pair is discarded, then five pairs alternate order. Values are column medians. Read counts are logical bytes delivered to the reader, including any rereads. They do not measure device traffic. Peak memory is the process peak working set from Windows or Linux `VmHWM`, including runtime overhead. Timing excludes process startup and fixture generation. WSL used a Windows-mounted filesystem. The OS cache was not flushed. Compare readers within a platform. The two Python compression builds produced selected streams differing by three bytes.
+
+| Platform | Other MiB | Reader | Bytes read | Peak bytes | Time µs |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Windows | 1 | zipio | 327,927 | 5,754,880 | 424 |
+| Windows | 1 | std.zip | 1,311,003 | 6,852,608 | 799 |
+| Windows | 32 | zipio | 327,927 | 5,754,880 | 425 |
+| Windows | 32 | std.zip | 33,816,859 | 39,407,616 | 12,098 |
+| Windows | 256 | zipio | 327,927 | 5,750,784 | 446 |
+| Windows | 256 | std.zip | 268,697,883 | 274,640,896 | 88,227 |
+| WSL | 1 | zipio | 327,924 | 3,493,888 | 4,048 |
+| WSL | 1 | std.zip | 1,311,000 | 4,743,168 | 6,259 |
+| WSL | 32 | zipio | 327,924 | 3,457,024 | 3,597 |
+| WSL | 32 | std.zip | 33,816,856 | 37,298,176 | 112,696 |
+| WSL | 256 | zipio | 327,924 | 3,465,216 | 4,011 |
+| WSL | 256 | std.zip | 268,697,880 | 272,531,456 | 890,276 |
+
+For this fixed directory and member, zipio read a constant amount as unrelated payload grew. Index memory still grows with directory size and entry count. These timings are workload-specific.
+
+## Remaining limits and risks
+
+- Native macOS linking, execution, filesystem behavior and performance remain untested. WSL is the only Linux environment tested. There was no pinned corpus or independent compatibility sweep.
+- Single disk only. No encryption, central directory signatures, compressed directories, recovery scanning, trailing junk, offset rebasing, writer or editor. A prefix works if stored offsets already include it.
+- Strict end-record ambiguity, extra-field framing, descriptor and local consistency checks can reject permissive producer variants. Unknown well-framed extras are retained without interpretation. Unselected local records are not exhaustively checked.
+- Operate on a stable file from one thread. A retained handle is not an immutable filesystem snapshot. There is no per-archive cumulative decompression budget or global memory cap. A caller raising limits can still exhaust resources. No claim is made about an entire application being allocation-free.
