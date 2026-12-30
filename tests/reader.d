@@ -197,12 +197,20 @@ unittest
         raw.close();
         expect(ZipStatus.crcMismatch, { a.readAll(e); });
     }
-    foreach (label; ["truncated", "trailing", "short", "long", "reserved", "empty-bad",
-            "bad-width", "method", "encrypted"])
+    foreach (label, status; [
+        "truncated": ZipStatus.deflate,
+        "trailing": ZipStatus.sizeMismatch,
+        "short": ZipStatus.sizeMismatch,
+        "long": ZipStatus.sizeMismatch,
+        "reserved": ZipStatus.deflate,
+        "empty-bad": ZipStatus.crcMismatch,
+        "bad-width": ZipStatus.invalid,
+        "method": ZipStatus.unsupported,
+        "encrypted": ZipStatus.unsupported])
     {
         auto a = openZip(fixture(label));
         scope(exit) a.close();
-        assertThrown!ZipException(a.readAll(a.entryAt(0)), label);
+        expect(status, { a.readAll(a.entryAt(0)); });
     }
     assertThrown!ZipException(openZip(fixture("bad-extra")));
     foreach (label; ["empty", "comment"])
@@ -229,6 +237,10 @@ unittest
 
 @safe unittest
 {
+    expect(ZipStatus.invalid, { openZip("testdata/simple.zip\0ignored"); });
+    version (Windows)
+        expect(ZipStatus.invalid, { openZip("bad-\xff.zip"); });
+
     ZipOptions options;
     options.maxEntries = 0;
     expect(ZipStatus.limit, { openZip(fixture("simple"), options); });
@@ -243,7 +255,9 @@ unittest
     expect(ZipStatus.limit, { a.readAll(e); });
     ubyte[4] b = 9;
     assert(a.readAllInto(e, b[]) == 3 && b[] == [97, 98, 99, 9]);
-    assertThrown!ZipException(a.readAllInto(e, b[0 .. 2]));
+    b[] = 42;
+    expect(ZipStatus.bufferTooSmall, { a.readAllInto(e, b[0 .. 2]); });
+    assert(b[] == [42, 42, 42, 42]);
     options.maxExpandedBytes = 2;
     auto small = openZip(fixture("simple"), options);
     scope(exit) small.close();
@@ -262,6 +276,7 @@ unittest
     import std.path : buildPath;
     import std.uuid : randomUUID;
     auto path = buildPath(tempDir(), randomUUID().toString ~ ".zip");
+    expect(ZipStatus.io, { openZip(path); });
     auto bytes = cast(ubyte[]) read(fixture("simple"));
     scope(exit) remove(path);
     // All strict prefixes lack a complete end record.

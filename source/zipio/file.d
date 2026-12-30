@@ -31,10 +31,15 @@ package final class Source
     this(string path) @trusted
     {
         import std.algorithm.searching : canFind;
-        check(!path.canFind('\0'), "NUL in path");
+        check(!(cast(immutable(ubyte)[]) path).canFind(ubyte(0)), "NUL in path");
         version (Windows)
         {
-            handle = CreateFileW(path.toUTF16z, GENERIC_READ, FILE_SHARE_READ,
+            import core.exception : UnicodeException;
+            const(wchar)* nativePath;
+            try nativePath = path.toUTF16z;
+            catch (UnicodeException)
+                throw new ZipException(ZipStatus.invalid, "Invalid UTF-8 in Windows path");
+            handle = CreateFileW(nativePath, GENERIC_READ, FILE_SHARE_READ,
                 null, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, null);
             check(handle != INVALID_HANDLE_VALUE, "Cannot open ZIP file", ZipStatus.io);
         }
