@@ -11,6 +11,9 @@ version (Windows)
 else version (Posix)
 {
     import core.sys.posix.fcntl : open, O_RDONLY;
+    // Darwin's sys/fcntl.h defines this flag, but the D binding omits it.
+    version (OSX) private enum O_CLOEXEC = 0x0100_0000;
+    else import core.sys.posix.fcntl : O_CLOEXEC;
     import core.sys.posix.unistd : pread, close;
     import core.sys.posix.sys.stat : stat_t, fstat;
     import core.stdc.errno : errno, EINTR;
@@ -45,7 +48,7 @@ package final class Source
         }
         else
         {
-            handle = open(path.toStringz, O_RDONLY);
+            handle = open(path.toStringz, O_RDONLY | O_CLOEXEC);
             check(handle >= 0, "Cannot open ZIP file", ZipStatus.io);
         }
         closed = false;
@@ -113,4 +116,13 @@ package final class Source
         // Fresh allocation, borrowed only for the synchronous read.
         return (() @trusted => assumeUnique(data))();
     }
+}
+
+version (Posix) unittest
+{
+    import core.sys.posix.fcntl : fcntl, F_GETFD, FD_CLOEXEC;
+    auto file = new Source("/dev/null");
+    scope(exit) file.release();
+    auto flags = fcntl(file.handle, F_GETFD);
+    assert(flags >= 0 && (flags & FD_CLOEXEC), "ZIP descriptor would survive exec");
 }
