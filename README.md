@@ -88,7 +88,7 @@ The limits do not cap total process memory, cumulative reads or work across many
 
 Supports single-disk, unencrypted Store and DEFLATE archives with classic or ZIP64 size and offset fields, and marked or unmarked descriptors. See the [validation report](docs/validation.md) for format decisions, commands, measurements, unsupported features and unrun checks. This version has no writer, editor or extraction API.
 
-[Reader CI](.github/workflows/ci.yml) covers the library and external consumer on Linux, Windows and macOS. The [large ZIP64 tests](.github/workflows/large.yml) run only on manual request. The ordinary tests use checked-in fixtures and need no Python installation.
+[Reader CI](.github/workflows/ci.yml) runs on Linux and Windows for pushes and pull requests. Run the [macOS reader tests](.github/workflows/macos.yml) manually as needed and before each release. The [large ZIP64 tests](.github/workflows/large.yml) are opt-in on Linux and Windows and available as a checkbox in the macOS workflow. The ordinary tests use checked-in fixtures and need no Python installation.
 
 ```sh
 dub test --compiler=dmd --skip-registry=all
