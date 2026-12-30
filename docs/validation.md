@@ -38,7 +38,7 @@ cd ..
 
 Both consumers reported 140,045 compressed bytes and 140,000 verified bytes. The explicit DUB import path avoids a Windows LDC response-file quoting problem with a trailing backslash inside a path containing spaces.
 
-The root DUB `unittest` configuration includes the [offline reader tests](../tests/reader.d) and their [small fixtures](../testdata). The library configuration excludes this module. The consumer's combined build runs its own test with a temporary empty archive, without relying on the working directory or any library fixtures.
+The root DUB `unittest` configuration includes the [offline reader tests](../tests/reader.d) and their [small fixtures](../testdata). The library configuration excludes this module. Both consumer builds test an empty archive and [a DEFLATE member produced by Phobos](../examples/source/api_test.d). They exercise the public import, const lookups, caller buffers, snapshot identity and cursor lifetime without relying on the working directory or the library fixtures.
 
 The reader suite covers strict prefixes of an archive, local and central corruption, ZIP64 overflow and count handling, a maximum comment, embedded end markers and competing directories, offset aliasing, duplicates, stale identities, raw names, tiny and interleaved buffers, GC during a read, multiple refills, exact raw payloads, placeholders, all four descriptor lengths, CRC equal to the marker, real zero CRC and incorrect zero CRC, short and long output, extra input, truncated or invalid DEFLATE, early close and limits. Regenerate with `python tools/fixtures.py` using Python 3.9 or newer. Compressed bytes can differ by zlib build.
 

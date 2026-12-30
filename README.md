@@ -2,6 +2,8 @@
 
 Read selected ZIP and ZIP64 members from a local file in D. The name is provisional. This is a local DUB library for 64-bit Windows, Linux and macOS, licensed under [BSL-1.0](LICENSE). It uses Phobos and the OS file APIs. There are no third-party DUB dependencies.
 
+See the [0.1 API reference](docs/api.md) for entry selection, buffer ownership, verification and error statuses.
+
 ## Read one member
 
 Add a local path dependency to your project's `dub.json`, adjusting the path to this checkout.
@@ -19,7 +21,7 @@ void main() @safe
     auto archive = openZip("testdata/mixed.zip");
     scope(exit) archive.close();
 
-    auto entry = archive.requireOne("forced");
+    const entry = archive.requireOne("forced");
     auto bytes = archive.readAll(entry);
     writeln(bytes);  // [97, 98, 99]
 }
