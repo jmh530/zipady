@@ -31,7 +31,7 @@ def classic(members, order=None, comment=b""):
         desc = spec.get("desc", "")
         local64 = spec.get("local64", False)
         central64 = spec.get("central64", False)
-        version = 45 if local64 or central64 or spec.get("offset64") else 20
+        version = spec.get("version", 45 if local64 or central64 or spec.get("offset64") else 20)
         payload = spec.get("payload", raw(data) if method == 8 else data)
         size = spec.get("size", len(data))
         csize = len(payload)
@@ -66,6 +66,18 @@ def classic(members, order=None, comment=b""):
     count = len(records)
     return body + cd + le("I4H2IH", 0x06054b50, 0, 0, count, count,
                           len(cd), len(body), len(comment)) + comment
+
+
+def zip64_end(base, saturate=False):
+    """Add ZIP64 end records to a single-disk archive without a comment."""
+    pos = len(base) - 22
+    count, size, start = struct.unpack_from("<HII", base, pos + 10)
+    end64 = le("IQHHIIQQQQ", 0x06064b50, 44, 45, 45, 0, 0, count, count, size, start)
+    locator = le("IIQI", 0x07064b50, 0, pos, 1)
+    end = base[pos:]
+    if saturate:
+        end = le("I4H2IH", 0x06054b50, 0, 0, 65535, 65535, MAX, MAX, 0)
+    return base[:pos] + end64 + locator + end
 
 
 def small():
@@ -105,13 +117,26 @@ def small():
     (OUT / "empty.zip").write_bytes(classic([]))
     (OUT / "comment.zip").write_bytes(classic([], comment=b"x" * 65535))
     base = classic([dict(local64=True, central64=True, desc="marked64")])
-    start = base.index(b"PK\x01\x02")
-    pos = len(base) - 22
-    end64 = le("IQHHIIQQQQ", 0x06064b50, 44, 45, 45, 0, 0, 1, 1, pos - start, start)
-    locator = le("IIQI", 0x07064b50, 0, pos, 1)
-    end = le("I4H2IH", 0x06054b50, 0, 0, 65535, 65535, MAX, MAX, 0)
-    (OUT / "zip64.zip").write_bytes(base[:pos] + end64 + locator + end)
-    (OUT / "zip64-optional.zip").write_bytes(base[:pos] + end64 + locator + base[pos:])
+    (OUT / "zip64.zip").write_bytes(zip64_end(base, saturate=True))
+    (OUT / "zip64-optional.zip").write_bytes(zip64_end(base))
+    # libarchive's forced ZIP64 mode uses wide descriptors for small members
+    # even with ordinary local and central size fields. Include classic peers.
+    mixed = classic([
+        dict(name=b"empty", data=b"", desc="marked64", version=45),
+        dict(name=b"data", desc="marked64", version=45),
+        dict(name=b"plain", desc="plain64", version=45),
+        dict(name=b"classic", desc="marked32"),
+        dict(name=b"short", data=b"", desc="plain32", method=0),
+        dict(name=b"wide", data=b"", desc="plain64", method=0),
+    ])
+    (OUT / "zip64-descriptors.zip").write_bytes(zip64_end(mixed))
+    bad = classic([dict(data=b"", desc="marked64", version=45)])
+    bad[bad.index(b"PK\x01\x02") - 8] = 1
+    (OUT / "zip64-bad-descriptor.zip").write_bytes(zip64_end(bad))
+    (OUT / "offset-empty.zip").write_bytes(classic([
+        dict(data=b"", desc="marked64", offset64=True),
+        dict(data=b"", desc="plain64", offset64=True, method=0),
+    ]))
     # Three input refills. The data depends only on the standard PRNG seed.
     import random
     data = random.Random(456).randbytes(140_000)

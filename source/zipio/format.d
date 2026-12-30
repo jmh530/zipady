@@ -31,6 +31,7 @@ private struct Directory
 {
     ulong start, size, count;
     Bytes comment;
+    bool zip64;
 }
 
 private Directory directory(Source file)
@@ -79,7 +80,7 @@ private Directory directory(Source file)
         (d.size == uint.max || d.size == size) && (d.start == uint.max || d.start == start),
         "Conflicting ZIP end records");
     check(advance(start, size, pos) == pos, "Bad ZIP64 directory span");
-    return Directory(start, size, count, d.comment);
+    return Directory(start, size, count, d.comment, true);
 }
 
 private struct Extra64
@@ -147,7 +148,7 @@ package ZipEntry[] indexDirectory(Source file, ZipOptions options, out Bytes com
         auto ext = Extra64(e.header.extra);
         e.expanded = ext.resolve(e.header.uncompressed32);
         e.compressed = ext.resolve(e.header.compressed32);
-        e.zip64Offset = u32(cd, 42) == uint.max;
+        e.mayUseWideDescriptor = d.zip64 || u32(cd, 42) == uint.max;
         e.offset = ext.resolve(u32(cd, 42));
         auto disk = u16(cd, 34);
         check((disk == ushort.max ? u32(ext.data, 0) : disk) == 0,
@@ -189,14 +190,23 @@ private uint matchingLength(Bytes b, ZipEntry e, bool wide)
     return marked ? len + 4 : plain ? len : 0;
 }
 
-private uint descriptor(Source file, ulong pos, ZipEntry e, bool wide)
+private uint descriptor(Source file, ulong pos, ZipEntry e, bool requireWide)
 {
-    // An offset-only central extension occurs with both descriptor widths.
-    // Look at bounded fields at this exact position, never scan the payload.
-    bool either = !wide && e.zip64Offset;
-    auto b = file.fetch(pos, min(e.bound - pos, wide || either ? 24 : 16));
-    auto shortLen = wide ? 0 : matchingLength(b, e, false);
-    auto longLen = wide || either ? matchingLength(b, e, true) : 0;
+    // A ZIP64 end record or offset permits either width for classic sizes.
+    // In particular, libarchive can use 64-bit descriptors without size extras.
+    auto span = e.bound - pos;
+    bool allowWide = requireWide || e.mayUseWideDescriptor;
+    auto b = file.fetch(pos, min(span, allowWide ? 24 : 16));
+    auto longLen = allowWide ? matchingLength(b, e, true) : 0;
+    // An empty member's wide descriptor can start with a valid narrow one.
+    // Use the next record's position to resolve the width before accepting
+    // that prefix, even if the final eight bytes disagree with the directory.
+    if (!requireWide && allowWide && (span == 20 || span == 24))
+    {
+        check(longLen == span, "Inconsistent ZIP64 descriptor");
+        return longLen;
+    }
+    auto shortLen = requireWide ? 0 : matchingLength(b, e, false);
     check((shortLen == 0) != (longLen == 0), "Missing, ambiguous or inconsistent descriptor");
     return shortLen ? shortLen : longLen;
 }

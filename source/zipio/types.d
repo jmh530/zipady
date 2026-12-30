@@ -54,7 +54,7 @@ final class ZipEntry
         size_t ordinal;
         ushort madeBy, internalAttrs;
         uint externalAttrs;
-        bool zip64Offset;
+        bool mayUseWideDescriptor;
         immutable(ubyte)[] note;
     }
 

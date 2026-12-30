@@ -71,6 +71,26 @@ private ZipStatus consume(EntryCursor stream, CompressedCursor raw) @safe nothro
 
 @safe unittest
 {
+    auto mixed = openZip(fixture("zip64-descriptors"));
+    scope(exit) mixed.close();
+    foreach (i, length; [24, 24, 20, 16, 12, 20])
+    {
+        auto entry = mixed.entryAt(i);
+        assert(mixed.local(entry).descriptorBytes == length);
+        assert(mixed.readAll(entry).length == entry.uncompressedSize);
+    }
+    auto empty = openZip(fixture("offset-empty"));
+    scope(exit) empty.close();
+    assert(empty.local(empty.entryAt(0)).descriptorBytes == 24);
+    assert(empty.local(empty.entryAt(1)).descriptorBytes == 20);
+    auto bad = openZip(fixture("zip64-bad-descriptor"));
+    scope(exit) bad.close();
+    expect(ZipStatus.invalid, { bad.openCompressed(bad.entryAt(0)); });
+    expect(ZipStatus.invalid, { bad.readAll(bad.entryAt(0)); });
+}
+
+@safe unittest
+{
     auto offset = openZip(fixture("offset-wide"));
     scope(exit) offset.close();
     assert(offset.local(offset.entryAt(0)).descriptorBytes == 24);
