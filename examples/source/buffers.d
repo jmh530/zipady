@@ -19,7 +19,7 @@ private ZipStatus countBytes(Cursor)(Cursor cursor, scope ubyte[] buffer,
     }
 }
 
-void inspectBuffers(ZipArchive archive, ZipEntry entry) @safe
+void inspectBuffers(ZipArchive archive, const ZipEntry entry) @safe
 {
     auto raw = archive.openCompressed(entry);
     scope(exit) raw.close();

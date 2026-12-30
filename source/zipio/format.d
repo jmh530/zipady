@@ -206,14 +206,14 @@ package ZipEntry[] indexDirectory(Source file, ZipOptions options, out Bytes com
     return entries;
 }
 
-private bool matches(Bytes b, ZipEntry e, bool wide)
+private bool matches(Bytes b, const ZipEntry e, bool wide)
 {
     if (b.length < (wide ? 20 : 12) || u32(b, 0) != e.crc32) return false;
     return wide ? u64(b, 4) == e.compressed && u64(b, 12) == e.expanded
                 : u32(b, 4) == e.compressed && u32(b, 8) == e.expanded;
 }
 
-private uint matchingLength(Bytes b, ZipEntry e, bool wide)
+private uint matchingLength(Bytes b, const ZipEntry e, bool wide)
 {
     // The CRC itself can equal the marker.
     bool plain = matches(b, e, wide);
@@ -223,7 +223,7 @@ private uint matchingLength(Bytes b, ZipEntry e, bool wide)
     return marked ? len + 4 : plain ? len : 0;
 }
 
-private uint descriptor(Source file, ulong pos, ZipEntry e, bool requireWide)
+private uint descriptor(Source file, ulong pos, const ZipEntry e, bool requireWide)
 {
     // A ZIP64 end record or offset permits either width for classic sizes.
     // In particular, libarchive can use 64-bit descriptors without size extras.
@@ -244,7 +244,7 @@ private uint descriptor(Source file, ulong pos, ZipEntry e, bool requireWide)
     return shortLen ? shortLen : longLen;
 }
 
-package ZipLocal inspect(Source file, ZipEntry e)
+package ZipLocal inspect(Source file, const ZipEntry e)
 {
     check((e.header.flags & ~0x080e) == 0 && (e.method == 0 || e.method == 8),
         "Unsupported flags or method", ZipStatus.unsupported);

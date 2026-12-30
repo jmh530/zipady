@@ -45,17 +45,19 @@ private void report(ZipStatus s)
 final class CompressedCursor
 {
     private Payload data;
-    package this(Source file, ZipEntry e, ZipLocal info)
+    package this(Source file, const ZipEntry e, ZipLocal info)
     {
         data = Payload(file, info.payloadOffset, e.compressedSize);
     }
 
+    /// Read up to dst.length payload bytes. On error n is zero and dst must be discarded.
     ZipStatus tryReadInto(scope ubyte[] dst, out size_t n) nothrow @nogc
     {
         auto s = data.ready();
         return s == ZipStatus.ok ? data.take(dst, n) : s;
     }
 
+    /// Return the payload byte count or throw ZipException. An empty request consumes nothing.
     size_t readInto(scope ubyte[] dst)
     {
         size_t n;
@@ -63,6 +65,7 @@ final class CompressedCursor
         return n;
     }
 
+    /// Stop reading without draining. Idempotent.
     void close() nothrow @nogc { data.file = null; }
 }
 
@@ -125,7 +128,7 @@ final class EntryCursor
         bool deflated, ended, complete;
     }
 
-    package this(Source file, ZipEntry e, ZipLocal info)
+    package this(Source file, const ZipEntry e, ZipLocal info)
     {
         data = Payload(file, info.payloadOffset, e.compressedSize);
         remaining = e.uncompressedSize;

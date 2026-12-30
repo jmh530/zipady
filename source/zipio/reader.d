@@ -10,6 +10,8 @@ import std.algorithm : sort;
 @safe:
 
 /// Open a file snapshot and index its directory without opening individual records.
+/// The archive copies options. Keep the file unchanged until close().
+/// Throws: ZipException for file, directory or resource limit failures.
 ZipArchive openZip(string path, ZipOptions options = ZipOptions.init)
 {
     return new ZipArchive(path, options);
@@ -37,29 +39,44 @@ final class ZipArchive
     /// All active cursors become unusable. Close those separately to free native state.
     void close() nothrow @nogc { file.release(); }
 
+    /// True after close(). The comment and byte counter remain available.
     @property bool closed() const nothrow @nogc { return file.closed; }
     /// Cumulative bytes returned by positioned reads, including overlap.
     @property ulong bytesRead() const nothrow @nogc { return file.bytesRead; }
+    /// Original archive comment bytes.
     @property immutable(ubyte)[] comment() const nothrow @nogc { return note; }
 
-    private void ensureOpen()
+    private void ensureOpen() const
     {
         check(!closed, "Closed ZIP archive", ZipStatus.closed);
     }
 
-    @property size_t length() { ensureOpen(); return ordered.length; }
+    /// Central directory entry count, including duplicate names.
+    @property size_t length() const { ensureOpen(); return ordered.length; }
+
+    private static inout(ZipEntry)[] copyEntries(inout(ZipEntry[]) source)
+    {
+        // Concatenation copies the reference array while preserving the
+        // entries' qualifiers. .dup would try to strip inout from each entry.
+        return source ~ (inout(ZipEntry)[]).init;
+    }
 
     /// A shallow copy. Reordering it leaves the archive index intact.
-    @property ZipEntry[] entries() { ensureOpen(); return ordered.dup; }
+    @property inout(ZipEntry)[] entries() inout
+    {
+        ensureOpen();
+        return copyEntries(ordered);
+    }
 
-    ZipEntry entryAt(size_t index)
+    /// Select by zero-based central directory position. Out-of-range indices report ZipStatus.missing.
+    inout(ZipEntry) entryAt(size_t index) inout
     {
         ensureOpen();
         check(index < ordered.length, "Entry index out of range", ZipStatus.missing);
         return ordered[index];
     }
 
-    private size_t lowerBound(scope const(ubyte)[] key)
+    private size_t lowerBound(scope const(ubyte)[] key) const
     {
         ensureOpen();
         size_t lo, hi = byName.length;
@@ -73,13 +90,13 @@ final class ZipArchive
     }
 
     /// Return null for a missing name. Duplicates are an error.
-    ZipEntry find(scope const(char)[] name)
+    inout(ZipEntry) find(scope const(char)[] name) inout
     {
         return find(cast(const(ubyte)[]) name);
     }
 
     /// ditto
-    ZipEntry find(scope const(ubyte)[] key)
+    inout(ZipEntry) find(scope const(ubyte)[] key) inout
     {
         auto i = lowerBound(key);
         if (i == byName.length || byName[i].rawName != key) return null;
@@ -89,34 +106,35 @@ final class ZipArchive
     }
 
     /// Return all byte-exact matches in central order.
-    ZipEntry[] findAll(scope const(char)[] name)
+    inout(ZipEntry)[] findAll(scope const(char)[] name) inout
     {
         return findAll(cast(const(ubyte)[]) name);
     }
 
     /// ditto
-    ZipEntry[] findAll(scope const(ubyte)[] key)
+    inout(ZipEntry)[] findAll(scope const(ubyte)[] key) inout
     {
         auto first = lowerBound(key);
         auto end = first;
         while (end < byName.length && byName[end].rawName == key) ++end;
-        return byName[first .. end].dup;
+        return copyEntries(byName[first .. end]);
     }
 
-    ZipEntry requireOne(scope const(char)[] name)
+    /// Require exactly one byte-exact match. Throws on missing or ambiguous names.
+    inout(ZipEntry) requireOne(scope const(char)[] name) inout
     {
         return requireOne(cast(const(ubyte)[]) name);
     }
 
     /// ditto
-    ZipEntry requireOne(scope const(ubyte)[] name)
+    inout(ZipEntry) requireOne(scope const(ubyte)[] name) inout
     {
         auto e = find(name);
         check(e !is null, "Missing ZIP entry", ZipStatus.missing);
         return e;
     }
 
-    private void validate(ZipEntry e)
+    private void validate(const ZipEntry e) const
     {
         ensureOpen();
         check(e !is null && e.index < ordered.length && ordered[e.index] is e,
@@ -124,18 +142,21 @@ final class ZipArchive
     }
 
     /// Validate the selected record including the descriptor, without decoding it.
-    ZipLocal local(ZipEntry e)
+    ZipLocal local(const ZipEntry e)
     {
         validate(e);
         return inspect(file, e);
     }
 
-    CompressedCursor openCompressed(ZipEntry e)
+    /// Validate the local record and expose the payload without decoding or CRC verification.
+    CompressedCursor openCompressed(const ZipEntry e)
     {
         return new CompressedCursor(file, e, local(e));
     }
 
-    EntryCursor openEntry(ZipEntry e)
+    /// Start an independent decoded stream at the beginning of the member.
+    /// Finish with a nonempty read returning zero or call verifyRemaining().
+    EntryCursor openEntry(const ZipEntry e)
     {
         validate(e);
         auto ratio = options.maxExpansionRatio;
@@ -148,7 +169,7 @@ final class ZipArchive
     }
 
     /// Allocate exactly the advertised output and return only after verification.
-    ubyte[] readAll(ZipEntry e)
+    ubyte[] readAll(const ZipEntry e)
     {
         validate(e);
         check(e.uncompressedSize <= options.maxAllocation && e.uncompressedSize <= ptrdiff_t.max,
@@ -161,7 +182,7 @@ final class ZipArchive
     }
 
     /// Write and verify the whole entry. A larger buffer's suffix is untouched.
-    size_t readAllInto(ZipEntry e, scope ubyte[] dst)
+    size_t readAllInto(const ZipEntry e, scope ubyte[] dst)
     {
         validate(e);
         check(e.uncompressedSize <= dst.length, "Output buffer too small", ZipStatus.bufferTooSmall);

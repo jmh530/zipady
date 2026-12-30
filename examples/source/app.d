@@ -22,7 +22,7 @@ void main(string[] args) @safe
     }
 
     // Select an unambiguous member and verify it in bounded space.
-    auto member = archive.requireOne(args[2]);
+    const member = archive.requireOne(args[2]);
     if (args.length == 4)
     {
         inspectBuffers(archive, member);
