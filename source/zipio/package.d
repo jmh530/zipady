@@ -3,3 +3,4 @@ module zipio;
 
 public import zipio.reader;
 public import zipio.types;
+public import zipio.cursor;

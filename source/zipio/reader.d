@@ -1,10 +1,10 @@
-/// Opening and exact name lookup.
+/// Opening, exact name lookup and materialization.
 module zipio.reader;
 
 import zipio.types;
 import zipio.file;
 import zipio.format;
-
+import zipio.cursor;
 import std.algorithm : sort;
 
 @safe:
@@ -34,7 +34,7 @@ final class ZipArchive
             a.rawName < b.rawName)(byName);
     }
 
-    /// Close the archive.
+    /// All active cursors become unusable. Close those separately to free native state.
     void close() nothrow @nogc { file.release(); }
 
     @property bool closed() const nothrow @nogc { return file.closed; }
@@ -128,5 +128,53 @@ final class ZipArchive
     {
         validate(e);
         return inspect(file, e);
+    }
+
+    CompressedCursor openCompressed(ZipEntry e)
+    {
+        return new CompressedCursor(file, e, local(e));
+    }
+
+    EntryCursor openEntry(ZipEntry e)
+    {
+        validate(e);
+        auto ratio = options.maxExpansionRatio;
+        auto size = e.uncompressedSize;
+        // ceil(size / ratio) <= compressedSize, without multiplying or rounding up.
+        check(size <= options.maxExpandedBytes &&
+            (!ratio || !size || (size - 1) / ratio < e.compressedSize),
+            "Entry expansion limit exceeded", ZipStatus.limit);
+        return new EntryCursor(file, e, inspect(file, e));
+    }
+
+    /// Allocate exactly the advertised output and return only after verification.
+    ubyte[] readAll(ZipEntry e)
+    {
+        validate(e);
+        check(e.uncompressedSize <= options.maxAllocation && e.uncompressedSize <= ptrdiff_t.max,
+            "Allocation limit exceeded", ZipStatus.limit);
+        auto cursor = openEntry(e);
+        scope(exit) cursor.close();
+        auto dst = new ubyte[e.uncompressedSize];
+        fill(cursor, dst);
+        return dst;
+    }
+
+    /// Write and verify the whole entry. A larger buffer's suffix is untouched.
+    size_t readAllInto(ZipEntry e, scope ubyte[] dst)
+    {
+        validate(e);
+        check(e.uncompressedSize <= dst.length, "Output buffer too small", ZipStatus.bufferTooSmall);
+        auto cursor = openEntry(e);
+        scope(exit) cursor.close();
+        fill(cursor, dst[0 .. e.uncompressedSize]);
+        return e.uncompressedSize;
+    }
+
+    private static void fill(EntryCursor cursor, scope ubyte[] dst)
+    {
+        while (dst.length)
+            dst = dst[cursor.readInto(dst) .. $];
+        cursor.verifyRemaining();
     }
 }
