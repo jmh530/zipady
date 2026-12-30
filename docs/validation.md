@@ -41,7 +41,7 @@ Both consumers reported 140,045 compressed bytes and 140,000 verified bytes. The
 
 The root DUB `unittest` configuration includes the [offline reader tests](../tests/reader.d) and their [small fixtures](../testdata). The library configuration excludes this module. Both consumer builds test an empty archive and [a DEFLATE member produced by Phobos](../examples/source/api_test.d). They exercise the public import, const lookups, caller buffers, snapshot identity and cursor lifetime without relying on the working directory or the library fixtures.
 
-The reader suite covers strict prefixes of an archive, local and central corruption, ZIP64 overflow and count handling, a maximum comment, embedded end markers and competing directories, offset aliasing, duplicates, stale identities, raw names, tiny and interleaved buffers, GC during a read, multiple refills, exact raw payloads, placeholders, all four descriptor lengths, CRC equal to the marker, real zero CRC and incorrect zero CRC, short and long output, extra input, truncated or invalid DEFLATE, early close and limits. Regenerate with `python tools/fixtures.py` using Python 3.9 or newer. Compressed bytes can differ by zlib build.
+The reader suite covers strict prefixes of an archive, local and central corruption, ZIP64 overflow and count handling, a maximum comment, embedded end markers and competing directories, offset aliasing, duplicates, stale identities, raw names, tiny and interleaved buffers, GC during a read, multiple refills, exact raw payloads, placeholders, all four descriptor lengths, CRC equal to the marker, real zero CRC and incorrect zero CRC, short and long output, extra input, truncated or invalid DEFLATE, early close and limits. Regenerate the hand-framed cases with `python tools/fixtures.py` using Python 3.9 or newer. Compressed bytes can differ by zlib build.
 
 For a separate compatibility check, Windows bsdtar 3.8.9 created archives from an empty file and a 12-byte text file with `--format=zip`, with and without `--options zip:zip64`. Both DMD and LDC builds verified the two members, reported 24-byte forced ZIP64 and 16-byte classic descriptors, and rejected a changed 64-bit uncompressed size in the empty member through both raw and decoded access.
 
@@ -51,6 +51,29 @@ The macOS compile checks used Windows LDC. Create `build` first. Repeat with `-m
 ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipio' '-c' '-singleobj' 'examples/source/app.d' 'examples/source/buffers.d' '-of=build\arm64.o'
 ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipio' '-c' '-singleobj' '-O3' '-release' 'tools/measure.d' '-of=build\measure-arm64.o'
 ```
+
+## Producer compatibility
+
+The [reader tests](../tests/reader.d) passed on Windows and Linux under WSL with both compilers for all eight [producer archives](../testdata/producers). Each contains a directory, an empty file, 6,144 bytes of compressible text, a file named `café.txt` and a three-byte binary file. Tests compare exact names, selected header fields, decoded bytes and descriptor lengths. They read raw payloads through a seven-byte buffer and check the endpoint against the next local record or the central directory.
+
+| Producer on Windows | Sample | Observed format |
+| --- | --- | --- |
+| 7-Zip 19.00 | `7zip` | Store and DEFLATE, UTF-8 name, no descriptors |
+| Info-ZIP 3.0 from Rtools44 | `infozip`, `infozip64` | Classic and forced ZIP64. The forced variant uses two local size sentinels and only the expanded size sentinel in the directory. |
+| bsdtar / libarchive 3.8.9 | `bsdtar`, `bsdtar64` | CP437 with 16-byte descriptors and UTF-8 with 24-byte descriptors respectively. The directory entry has no descriptor. |
+| Python 3.14.7 zipfile | `python-stream` | Non-seekable stream, mixed 16-byte and 24-byte descriptors, local ZIP64 extras for two members and classic end record |
+| .NET 10.0.14 System.IO.Compression via PowerShell 7.6.9 | `dotnet-stream` | Output pipe, Store for empty entries and 16-byte descriptors on the three DEFLATE entries |
+| Phobos std.zip from DMD 2.114.0 | `phobos64` | ZIP64 end records and classic member sizes without descriptors |
+
+Every descriptor in these samples has a signature. The hand-framed cases also cover unmarked descriptors. The CP437 name contains byte `82` in hexadecimal where the UTF-8 name has `c3 a9`. The caller must supply the original bytes for lookup. No reader changes were needed. Java and Go were unavailable locally.
+
+Ordinary tests use the checked-in samples. To recreate them separately on Windows, put the listed tools on PATH, including `zip` from Rtools44 and Windows `tar` (bsdtar). The [generator](../tools/producers/generate.py) checks the five source names and contents with Python before copying the archives to the output directory.
+
+```powershell
+python tools/producers/generate.py build/producers --seven-zip 'C:\Program Files\7-Zip\7z.exe'
+```
+
+Timestamps, ordering and compressed bytes may vary by tool or host. Review generated samples before replacing checked-in files. These archives are independent of the missing pinned corpus.
 
 ## GitHub Actions
 
@@ -145,7 +168,7 @@ After the reader fixes through `89fcc2f`, a repeat with the same commands reprod
 
 ## Remaining limits and risks
 
-- Native macOS linking, execution, filesystem behavior and performance remain untested. WSL is the only Linux environment tested. There was no pinned corpus or independent compatibility sweep.
+- Native macOS linking, execution, filesystem behavior and performance remain untested. WSL is the only Linux environment tested. The 17 pinned cases remain unavailable. The [producer samples](#producer-compatibility) cover specific tool versions and options.
 - Single disk only. No encryption, central directory signatures, compressed directories, recovery scanning, trailing junk, offset rebasing, writer or editor. A prefix works if stored offsets already include it.
 - Strict end-record ambiguity, extra-field framing, descriptor and local consistency checks can reject permissive producer variants. Unknown well-framed extras are retained without interpretation. Unselected local records are not exhaustively checked.
 - Operate on a stable file from one thread. A retained handle is not an immutable filesystem snapshot. There is no per-archive cumulative decompression budget or global memory cap. A caller raising limits can still exhaust resources. No claim is made about an entire application being allocation-free.

@@ -8,6 +8,74 @@ import std.exception : assertThrown;
 
 private string fixture(string label) @safe { return "testdata/" ~ label ~ ".zip"; }
 
+// Independent producer output. These archives put the local records in
+// directory order without padding. Check each boundary against the file.
+unittest
+{
+    import std.array : replicate;
+    import std.file : read;
+
+    void checkProducer(string label, uint[5] descriptors)
+    {
+        auto path = fixture("producers/" ~ label);
+        auto bytes = cast(ubyte[]) read(path);
+        auto a = openZip(path);
+        scope(exit) a.close();
+        auto accent = label == "bsdtar" ? "caf\x82.txt" : "caf\u00e9.txt";
+        string[5] names = ["folder/", "empty", "data.txt", accent, "binary"];
+        string[5] content = ["", "", "zipio\n".replicate(1024), "utf-8", "\x00\x80\xff"];
+        assert(a.length == names.length, label);
+        foreach (i, name; names)
+        {
+            auto e = a.requireOne(name);
+            auto info = a.local(e);
+            assert(info.header.rawName == cast(const(ubyte)[]) name, label);
+            if (name == accent)
+                assert(((e.central.flags & 0x800) != 0) == (label != "bsdtar"), label);
+            if (label == "infozip64")
+            {
+                assert(info.header.compressed32 == uint.max && info.header.uncompressed32 == uint.max);
+                assert(e.central.compressed32 == e.compressedSize && e.central.uncompressed32 == uint.max);
+            }
+            if (descriptors[i] == 24)
+            {
+                assert(e.central.uncompressed32 == e.uncompressedSize, label);
+                assert(info.header.uncompressed32 == (label == "python-stream" ? uint.max : 0), label);
+            }
+            assert(info.descriptorBytes == descriptors[i], label);
+            assert(a.readAll(e) == cast(const(ubyte)[]) content[i], label);
+
+            auto raw = a.openCompressed(e);
+            scope(exit) raw.close();
+            auto pos = e.localOffset + 30 + name.length + info.header.extra.length;
+            assert(pos == info.payloadOffset, label);
+            ubyte[7] buffer;
+            while (true)
+            {
+                auto n = raw.readInto(buffer[]);
+                if (!n) break;
+                assert(buffer[0 .. n] == bytes[pos .. pos + n], label);
+                pos += n;
+            }
+            assert(pos == info.payloadOffset + e.compressedSize, label);
+            if (descriptors[i])
+                assert(bytes[pos .. pos + 4] == x"504b0708", label);
+            pos += descriptors[i];
+            if (e.index + 1 < a.length)
+                assert(pos == a.entryAt(e.index + 1).localOffset, label);
+            else
+                assert(bytes[pos .. pos + 4] == x"504b0102", label);
+        }
+    }
+
+    foreach (label; ["7zip", "infozip", "infozip64", "phobos64"])
+        checkProducer(label, [0, 0, 0, 0, 0]);
+    checkProducer("bsdtar", [0, 16, 16, 16, 16]);
+    checkProducer("bsdtar64", [0, 24, 24, 24, 24]);
+    checkProducer("dotnet-stream", [0, 0, 16, 16, 16]);
+    checkProducer("python-stream", [16, 24, 24, 16, 16]);
+}
+
 private void expect(ZipStatus code, scope void delegate() @safe action) @safe
 {
     try action();

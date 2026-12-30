@@ -24,6 +24,7 @@ The first example verifies 3 bytes. The second reads 140,045 compressed bytes an
 - Exercise public API changes from [examples](examples/source) using only the package import. Keep the [caller-buffer loops](examples/source/buffers.d) compiling with `@safe nothrow @nogc`. The compiler checks that the loops avoid D GC allocation. Native zlib can allocate separately.
 - Keep ordinary fixtures small and reproducible. If adding a generated case, update [tools/fixtures.py](tools/fixtures.py) and include its archive in [testdata](testdata). Regenerate with `python tools/fixtures.py` using Python 3.9 or newer. Review the diff for unrelated changes in compressed bytes across zlib versions. Running the ordinary tests requires no Python.
 - Keep large generated files out of Git. Use the [opt-in checks](docs/validation.md#opt-in-boundary-checks) for entry counts around 65,535, offsets beyond 4 GiB and expansion beyond 4 GiB.
+- The [producer samples](docs/validation.md#producer-compatibility) have a separate generator. Keep each archive as emitted by its producer so tests exercise the original record layout.
 
 ## Describe the change
 
