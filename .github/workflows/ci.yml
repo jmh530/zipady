@@ -1,0 +1,67 @@
+name: Reader CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      large:
+        description: Also generate and verify the large ZIP64 fixtures
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  reader:
+    name: ${{ matrix.os }} / ${{ matrix.compiler }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        compiler: [dmd-2.114.0, ldc-1.43.0]
+        include:
+          - os: macos-15
+            compiler: ldc-1.43.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dlang-community/setup-dlang@v2
+        with:
+          compiler: ${{ matrix.compiler }}
+          dc_format: shortname
+      - name: Show toolchain
+        run: |
+          "$DC" --version
+          dub --version
+      - name: Test the reader offline
+        run: dub test --compiler="$DC" --skip-registry=all
+      - name: Test the consumer with separate and combined builds
+        working-directory: examples
+        run: |
+          dub test --compiler="$DC" --skip-registry=all
+          dub test --compiler="$DC" --skip-registry=all --combined
+      - name: Verify streaming and caller buffers
+        working-directory: examples
+        run: |
+          dub run --compiler="$DC" --skip-registry=all -- ../testdata/zip64-descriptors.zip data
+          dub run --compiler="$DC" --skip-registry=all -- ../testdata/refill.zip x --buffers
+
+      - uses: actions/setup-python@v7
+        if: inputs.large
+        with:
+          python-version: '3.14'
+      - name: Check entry counts, expansion and offsets across ZIP64 boundaries
+        if: inputs.large
+        run: |
+          python --version
+          python tools/fixtures.py --large build/large
+          "$DC" -O -Isource -i=zipio -run tests/large.d build/large

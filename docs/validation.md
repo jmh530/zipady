@@ -50,6 +50,22 @@ The macOS compile checks used Windows LDC. Repeat with the second target set to 
 ldc2 '-mtriple=arm64-apple-macosx13.0' '-Isource' '-i=zipio' '-c' '-singleobj' 'examples/source/app.d' 'examples/source/buffers.d' '-of=build\arm64.o'
 ```
 
+## GitHub Actions
+
+[Reader CI](../.github/workflows/ci.yml) runs on pushes, pull requests and manual dispatch. Each job reports the toolchain, runs the reader tests, tests the external consumer in separate and combined builds, and runs the streaming and caller-buffer examples. The DUB commands disable registry access. Runner setup downloads the toolchains.
+
+| Runner | DMD | LDC |
+| --- | --- | --- |
+| `ubuntu-24.04` | 2.114.0 | 1.43.0 |
+| `windows-2025` | 2.114.0 | 1.43.0 |
+| `macos-15` (Apple silicon) | — | 1.43.0 |
+
+The matrix describes configured coverage. See [Environment and results](#environment-and-results) for completed local checks. Reader CI defines the [runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) and [D toolchain versions](https://github.com/dlang-community/setup-dlang/tree/v2) once for both workflows.
+
+To include the boundary cases, select **Actions → Large ZIP64 tests → Run workflow**. This [manual workflow](../.github/workflows/large.yml) calls Reader CI with `large` enabled. Each job also sets up Python 3.14, generates the fixtures on its own runner and runs `tests/large.d` with the selected compiler. No fixture archives are uploaded. For local runs, use the commands below.
+
+Local preflight passed with actionlint 1.7.9. The Bash commands from both workflows passed with DMD and LDC on Windows and Ubuntu under WSL. The Linux boundary run used native WSL storage and Python 3.10.6. Windows used Python 3.14.7. LDC also cross-compiled the reader tests, consumer and boundary checks to arm64 macOS 15 object files. GitHub-hosted execution, including toolchain setup and native macOS tests, remains unverified.
+
 ## Opt-in boundary checks
 
 ```sh
