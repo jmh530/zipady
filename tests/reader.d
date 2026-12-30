@@ -247,6 +247,24 @@ unittest
     scope(exit) commented.close();
     assert(commented.comment.length == 22);
     assert(commented.readAll(commented.requireOne("x")) == cast(immutable(ubyte)[]) "abc");
+    ZipOptions options;
+    options.maxEntries = 1;
+    options.maxDirectoryBytes = 47;
+    auto exact = openZip(fixture("comment-span"), options);
+    scope(exit) exact.close();
+    assert(exact.comment.length == 22);
+    assert(exact.readAll(exact.requireOne("x")) == cast(immutable(ubyte)[]) "abc");
+    auto windows = openZip(fixture("comment-windows"));
+    scope(exit) windows.close();
+    assert(windows.length == 3 && windows.comment.length == 22);
+    assert(windows.readAll(windows.entryAt(2)) == cast(immutable(ubyte)[]) "abc");
+    options.maxDirectoryBytes = 4096;
+    options.maxEntries = 3;
+    expect(ZipStatus.limit, { openZip(fixture("comment-windows"), options); });
+    options.maxDirectoryBytes = 9000;
+    options.maxEntries = 2;
+    expect(ZipStatus.limit, { openZip(fixture("comment-windows"), options); });
+    expect(ZipStatus.invalid, { openZip(fixture("ambiguous-directories")); });
     expect(ZipStatus.invalid, { openZip(fixture("ambiguous-end")); });
 }
 

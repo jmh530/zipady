@@ -34,7 +34,7 @@ private struct Directory
     bool zip64;
 }
 
-private Directory directory(Source file)
+private Directory directory(Source file, ZipOptions options)
 {
     check(file.length >= 22, "Missing ZIP end record");
     auto n = min(file.length, 22UL + ushort.max);
@@ -68,8 +68,8 @@ private Directory directory(Source file)
         // Only probe competing spans. A normal open reads the directory once.
         if (found)
         {
-            if (!hasDirectoryStart(file, candidate)) continue;
-            check(!hasDirectoryStart(file, selected), "Ambiguous ZIP end record");
+            if (!hasDirectoryShape(file, candidate, options)) continue;
+            check(!hasDirectoryShape(file, selected, options), "Ambiguous ZIP end record");
         }
         selected = candidate;
         found = true;
@@ -79,9 +79,37 @@ private Directory directory(Source file)
     throw new ZipException(ZipStatus.invalid, "Missing ZIP end record");
 }
 
-private bool hasDirectoryStart(Source file, Directory d)
+// Return zero for an incomplete or invalid fixed header. The three 16-bit
+// lengths and fixed size fit in uint even for the largest variable record.
+private uint centralRecordSize(Bytes cd)
 {
-    return !d.count || u32(file.fetch(d.start, 4), 0) == 0x02014b50;
+    if (cd.length < 46 || u32(cd, 0) != 0x02014b50) return 0;
+    return 46 + u16(cd, 28) + u16(cd, 30) + u16(cd, 32);
+}
+
+// A decoy in the comment can point at the real directory and include the
+// original end record in its size. Walk exactly count records in bounded
+// windows, skipping variable fields and never allocating a candidate index.
+private bool hasDirectoryShape(Source file, Directory d, ZipOptions options)
+{
+    Bytes window;
+    ulong used;
+    foreach (i; 0 .. d.count)
+    {
+        if (d.size - used < 46) return false;
+        check(i < options.maxEntries && options.maxDirectoryBytes - used >= 46,
+            "Directory probe limit exceeded", ZipStatus.limit);
+        if (window.length < 46)
+            window = file.fetch(d.start + used,
+                min(4096UL, d.size - used, options.maxDirectoryBytes - used));
+        auto size = centralRecordSize(window);
+        if (!size || size > d.size - used) return false;
+        check(size <= options.maxDirectoryBytes - used,
+            "Directory probe limit exceeded", ZipStatus.limit);
+        used += size;
+        window = size < window.length ? window[size .. $] : null;
+    }
+    return used == d.size;
 }
 
 private Directory resolveEnd(Source file, ulong end, Bytes e)
@@ -160,7 +188,7 @@ private ZipHeader parseHeader(Bytes fixed, Bytes variable, bool central)
 
 package ZipEntry[] indexDirectory(Source file, ZipOptions options, out Bytes comment)
 {
-    auto d = directory(file);
+    auto d = directory(file, options);
     check(d.count <= options.maxEntries && d.size <= options.maxDirectoryBytes,
         "Directory limit exceeded", ZipStatus.limit);
     comment = d.comment;
@@ -168,9 +196,9 @@ package ZipEntry[] indexDirectory(Source file, ZipOptions options, out Bytes com
     auto entries = new ZipEntry[d.count];
     foreach (i, ref e; entries)
     {
-        check(cd.length >= 46 && u32(cd, 0) == 0x02014b50, "Bad central header");
+        auto end = centralRecordSize(cd);
+        check(end && end <= cd.length, "Bad central header");
         auto notes = u16(cd, 32);
-        auto end = advance(46, u16(cd, 28) + u16(cd, 30) + notes, cd.length);
         e = new ZipEntry;
         e.ordinal = i;
         e.header = parseHeader(cd[0 .. 46], cd[46 .. end], true);

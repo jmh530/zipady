@@ -82,7 +82,7 @@ Pass a `ZipOptions` value as the second argument of `openZip`. Limits are inclus
 | `maxExpandedBytes` | 1 GiB | Decoded bytes per member |
 | `maxExpansionRatio` | 10,000 | Decoded / compressed size per member. Zero disables this check |
 
-The index retains the directory bytes and entry metadata, plus a name index. Opening reads at most 65,557 tail bytes, checks candidate end records and reads the bounded directory. Checking ZIP64 locators or competing directory signatures can require additional positioned reads. Small files may fit entirely in the tail. The reader bounds selected records by the next physical member or the directory. Each DEFLATE cursor has a 64 KiB input buffer and a stable native stream. Exact input consumption, DEFLATE end, output length and CRC-32 are checked even for empty output and zero CRC. No decoded byte beyond the declared size is delivered.
+The index retains the directory bytes and entry metadata, plus a name index. Opening reads at most 65,557 tail bytes, checks candidate end records and reads the bounded directory. Checking ZIP64 locators or competing directory spans can require additional positioned reads. Small files may fit entirely in the tail. The reader bounds selected records by the next physical member or the directory. Each DEFLATE cursor has a 64 KiB input buffer and a stable native stream. Exact input consumption, DEFLATE end, output length and CRC-32 are checked even for empty output and zero CRC. No decoded byte beyond the declared size is delivered.
 
 The limits do not cap total process memory, cumulative reads or work across many cursors. Set them to suit the workload. Raw reads bypass expansion limits. CRC detects accidental corruption and provides no authentication.
 

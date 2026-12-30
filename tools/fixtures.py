@@ -124,6 +124,22 @@ def small():
     real = classic([{}])
     fake = le("I4H2IH", 0x06054b50, 0, 0, 1, 1, 46, len(real) - 46, 0)
     (OUT / "comment-end.zip").write_bytes(classic([{}], comment=fake))
+    # Both candidates start at the real directory. Only one stops exactly
+    # after its last member. The other counts the real end record as data.
+    size, start = struct.unpack_from("<II", real, len(real) - 10)
+    fake = le("I4H2IH", 0x06054b50, 0, 0, 1, 1, size + 22, start, 0)
+    (OUT / "comment-span.zip").write_bytes(classic([{}], comment=fake))
+    # Split the second header across a 4 KiB window. Its comment extends
+    # past the end of the next window, before a final small record.
+    members = [dict(name=b"a", note=bytes(4040)), dict(name=b"b", note=bytes(4096)),
+               dict(name=b"c")]
+    length, offset = struct.unpack_from("<II", classic(members), -10)
+    decoy = le("I4H2IH", 0x06054b50, 0, 0, 3, 3, length + 22, offset, 0)
+    (OUT / "comment-windows.zip").write_bytes(classic(members, comment=decoy))
+    # Put a second intact directory in a comment. Both interpretations fit.
+    copy = real[start:-22]
+    second = le("I4H2IH", 0x06054b50, 0, 0, 1, 1, size, len(real), 0)
+    (OUT / "ambiguous-directories.zip").write_bytes(classic([{}], comment=copy + second))
     # Two complete empty directories, the second inside the first comment.
     second = le("I4H2IH", 0x06054b50, 0, 0, 0, 0, 0, 22, 0)
     (OUT / "ambiguous-end.zip").write_bytes(classic([], comment=second))
