@@ -101,3 +101,7 @@ dub run --skip-registry=all -- ../testdata/mixed.zip
 dub run --skip-registry=all -- ../testdata/mixed.zip forced
 dub run --skip-registry=all -- ../testdata/refill.zip x --buffers
 ```
+
+## Project status
+
+The first planned release is 0.1.0. See the [changelog](CHANGELOG.md) for implemented features and the [roadmap](ROADMAP.md) for remaining work. The [contributing guide](CONTRIBUTING.md) covers offline development and the [release checklist](docs/release-checklist.md) covers candidate verification.
