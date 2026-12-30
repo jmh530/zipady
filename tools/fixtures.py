@@ -99,6 +99,7 @@ def small():
     stream = raw(b"abc")
     for label, spec in {
         "simple": {},
+        "benchmark": dict(name=b"selected"),
         "truncated": dict(payload=stream[:-1]),
         "trailing": dict(payload=stream + b"!"),
         "short": dict(size=4),

@@ -48,7 +48,17 @@ else
     {
         rusage stats;
         enforce(getrusage(RUSAGE_SELF, &stats) == 0);
-        version (OSX) return stats.ru_maxrss;
+        version (OSX)
+        {
+            // Darwin sys/resource.h exposes the same long as ru_maxrss or
+            // the first element of ru_opaque in the POSIX layout. Units are bytes.
+            static if (__traits(hasMember, rusage, "ru_maxrss"))
+                auto peak = stats.ru_maxrss;
+            else
+                auto peak = stats.ru_opaque[0];
+            enforce(peak > 0, "Missing macOS peak resident size");
+            return peak;
+        }
         else return stats.ru_maxrss * 1024UL;
     }
 }

@@ -56,6 +56,14 @@ jobs:
           dub run --compiler="$DC" --skip-registry=all -- ../testdata/zip64-descriptors.zip data
           dub run --compiler="$DC" --skip-registry=all -- ../testdata/refill.zip x --buffers
 
+      - name: Check the macOS memory measurement on a small archive
+        if: inputs.macos
+        run: |
+          mkdir -p build
+          "$DC" -O3 -release -Isource -i=zipio tools/measure.d -of=build/measure-macos
+          build/measure-macos zipio testdata/benchmark.zip
+          build/measure-macos phobos testdata/benchmark.zip
+
       - uses: actions/setup-python@v7
         if: inputs.large
         with:

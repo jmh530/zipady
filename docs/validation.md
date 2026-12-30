@@ -20,7 +20,7 @@ The reference is [PKWARE APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/APP
 | --- | --- | --- |
 | Windows 10 build 19045, x86-64 | Unit, external and large checks passed | Unit, external and large checks passed |
 | Ubuntu 22.04 under WSL2, Linux 6.18.58.1, x86-64 | Unit, external and large checks passed | Unit, external and large checks passed |
-| macOS 13 targets, arm64 and x86-64 | Unrun | Cross-compiled consumer and imported reader to object files only |
+| macOS 15 arm64 and macOS 13 x86-64 targets | Unrun | Cross-compiled reader, consumer, tests and benchmark to object files only |
 
 DUB 1.42.0 on both hosts. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8. Python 3.14.7 on Windows generated the offline and large fixtures. The benchmark used Python 3.14.7 on Windows and 3.10.6 under WSL. Python is only needed to regenerate fixtures or run measurements. No registry access is needed.
 
@@ -45,10 +45,11 @@ The reader suite covers strict prefixes of an archive, local and central corrupt
 
 For a separate compatibility check, Windows bsdtar 3.8.9 created archives from an empty file and a 12-byte text file with `--format=zip`, with and without `--options zip:zip64`. Both DMD and LDC builds verified the two members, reported 24-byte forced ZIP64 and 16-byte classic descriptors, and rejected a changed 64-bit uncompressed size in the empty member through both raw and decoded access.
 
-The macOS compile checks used Windows LDC. Repeat with the second target set to `x86_64-apple-macosx13.0`.
+The macOS compile checks used Windows LDC. Create `build` first. Repeat with `-mtriple=x86_64-apple-macosx13.0` for the Intel target.
 
 ```powershell
-ldc2 '-mtriple=arm64-apple-macosx13.0' '-Isource' '-i=zipio' '-c' '-singleobj' 'examples/source/app.d' 'examples/source/buffers.d' '-of=build\arm64.o'
+ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipio' '-c' '-singleobj' 'examples/source/app.d' 'examples/source/buffers.d' '-of=build\arm64.o'
+ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipio' '-c' '-singleobj' '-O3' '-release' 'tools/measure.d' '-of=build\measure-arm64.o'
 ```
 
 ## GitHub Actions
@@ -67,7 +68,7 @@ The matrix describes configured coverage. See [Environment and results](#environ
 
 For boundary coverage on macOS, check **Include large ZIP64 boundary tests** when starting the run. For Linux and Windows, select **Actions → [Large ZIP64 tests](../.github/workflows/large.yml) → Run workflow**. Each opted-in job sets up Python 3.14, generates the fixtures on its own runner and runs `tests/large.d` with the selected compiler. No fixture archives are uploaded. For local runs, use the commands below.
 
-Local preflight passed with actionlint 1.7.9. The shared Bash commands passed with DMD and LDC on Windows and Ubuntu under WSL. The Linux boundary run used native WSL storage and Python 3.10.6. Windows used Python 3.14.7. LDC also cross-compiled the reader tests, consumer and boundary checks to arm64 macOS 15 object files. GitHub-hosted execution, including toolchain setup and native macOS tests, remains unverified.
+Local preflight passed with actionlint 1.7.9. The shared Bash commands passed with DMD and LDC on Windows and Ubuntu under WSL. The Linux boundary run used native WSL storage and Python 3.10.6. Windows used Python 3.14.7. The manual macOS workflow also builds the benchmark and runs both readers on [a small fixture](../testdata/benchmark.zip). Each must verify three bytes and report positive peak memory. The full measurements remain separate. GitHub-hosted execution, including toolchain setup and native macOS tests, remains unverified.
 
 ## Opt-in boundary checks
 
@@ -112,9 +113,16 @@ ldc2 '-O3' '-release' '-Isource' '-i=zipio' 'tools/measure.d' '-of=build\measure
 python tools/measure.py build/measure.exe
 ```
 
+On macOS, run the same comparison with the following commands. The benchmark reads the peak resident size in bytes from `getrusage`. Apple's [resource header](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/resource.h) places `ru_maxrss` in the first slot of the POSIX `ru_opaque` array, which is the layout exposed by LDC 1.43.0. Only cross-compilation has been checked locally.
+
+```sh
+ldc2 -O3 -release -Isource -i=zipio tools/measure.d -of=build/measure-macos
+python3 tools/measure.py build/measure-macos
+```
+
 [The generator](../tools/measure.py) holds two names and the selected 256 KiB pseudo-random DEFLATE member constant. It grows a separate stored member. [The executable](../tools/measure.d) times open, index, name lookup, full selected output and CRC verification. The Phobos branch uses `std.file.read`, `std.zip.ZipArchive`, `expand` and an explicit length and CRC32 check against the saved central values. The zipio branch uses `readAll`. Each run also checks selected length and CRC against Python. This compares the same successful work on valid unique names. It does not establish equivalent handling of malformed input.
 
-Each sample runs in a new process. One warmup pair is discarded, then five pairs alternate order. Values are column medians. Read counts are logical bytes delivered to the reader, including any rereads. They do not measure device traffic. Peak memory is the process peak working set from Windows or Linux `VmHWM`, including runtime overhead. Timing excludes process startup and fixture generation. WSL used a Windows-mounted filesystem. The OS cache was not flushed. Compare readers within a platform. The two Python compression builds produced selected streams differing by three bytes.
+Each sample runs in a new process. One warmup pair is discarded, then five pairs alternate order. Values are column medians. Read counts are logical bytes delivered to the reader, including any rereads. They do not measure device traffic. Peak memory is the process peak working set from Windows or Linux `VmHWM`, including runtime overhead. Timing excludes process startup and fixture generation. The measurements in the table used a Windows-mounted filesystem under WSL. The OS cache was not flushed. Compare readers within a platform. The two Python compression builds produced selected streams differing by three bytes.
 
 | Platform | Other MiB | Reader | Bytes read | Peak bytes | Time µs |
 | --- | ---: | --- | ---: | ---: | ---: |
@@ -132,6 +140,8 @@ Each sample runs in a new process. One warmup pair is discarded, then five pairs
 | WSL | 256 | std.zip | 268,697,880 | 272,531,456 | 890,276 |
 
 For this fixed directory and member, zipio read a constant amount as unrelated payload grew. Index memory still grows with directory size and entry count. These timings are workload-specific.
+
+After the reader fixes through `89fcc2f`, a repeat with the same commands reproduced the logical byte counts in every row. At 256 MiB of unrelated data, Windows reported 5,763,072 peak bytes for zipio and 274,661,376 for std.zip. The WSL rerun used native Linux storage and reported 3,551,232 and 272,674,816 peak bytes respectively.
 
 ## Remaining limits and risks
 
