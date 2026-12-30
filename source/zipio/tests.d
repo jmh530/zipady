@@ -214,6 +214,20 @@ unittest
 
 @safe unittest
 {
+    auto embedded = openZip(fixture("embedded-end"));
+    scope(exit) embedded.close();
+    assert(embedded.readAll(embedded.requireOne("x")) ==
+        cast(immutable(ubyte)[]) "PK\x05\x06----------------E\x00");
+
+    auto commented = openZip(fixture("comment-end"));
+    scope(exit) commented.close();
+    assert(commented.comment.length == 22);
+    assert(commented.readAll(commented.requireOne("x")) == cast(immutable(ubyte)[]) "abc");
+    expect(ZipStatus.invalid, { openZip(fixture("ambiguous-end")); });
+}
+
+@safe unittest
+{
     ZipOptions options;
     options.maxEntries = 0;
     expect(ZipStatus.limit, { openZip(fixture("simple"), options); });

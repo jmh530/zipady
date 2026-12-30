@@ -116,6 +116,16 @@ def small():
         (OUT / (label + ".zip")).write_bytes(classic([spec]))
     (OUT / "empty.zip").write_bytes(classic([]))
     (OUT / "comment.zip").write_bytes(classic([], comment=b"x" * 65535))
+    # Both decoys end at EOF according to their comment lengths. One points
+    # outside the archive, the other points inside a real directory record.
+    fake = b"PK\x05\x06" + b"-" * 16 + le("H", 46 + 1 + 22)
+    (OUT / "embedded-end.zip").write_bytes(classic([dict(method=0, data=fake)]))
+    real = classic([{}])
+    fake = le("I4H2IH", 0x06054b50, 0, 0, 1, 1, 46, len(real) - 46, 0)
+    (OUT / "comment-end.zip").write_bytes(classic([{}], comment=fake))
+    # Two complete empty directories, the second inside the first comment.
+    second = le("I4H2IH", 0x06054b50, 0, 0, 0, 0, 0, 22, 0)
+    (OUT / "ambiguous-end.zip").write_bytes(classic([], comment=second))
     base = classic([dict(local64=True, central64=True, desc="marked64")])
     (OUT / "zip64.zip").write_bytes(zip64_end(base, saturate=True))
     (OUT / "zip64-optional.zip").write_bytes(zip64_end(base))

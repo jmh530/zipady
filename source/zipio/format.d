@@ -39,19 +39,53 @@ private Directory directory(Source file)
     check(file.length >= 22, "Missing ZIP end record");
     auto n = min(file.length, 22UL + ushort.max);
     auto tail = file.fetch(file.length - n, n);
-    size_t at = size_t.max;
+    Directory selected;
+    bool found;
+    ZipException rejected;
     foreach_reverse (i; 0 .. tail.length - 21)
     {
-        if (tail[i] == 0x50 && u32(tail, i) == 0x06054b50 &&
-            u16(tail, i + 20) == tail.length - i - 22)
+        if (tail[i] != 0x50 || u32(tail, i) != 0x06054b50 ||
+            u16(tail, i + 20) != tail.length - i - 22)
+            continue;
+
+        Directory candidate;
+        try
         {
-            check(at == size_t.max, "Ambiguous ZIP end record");
-            at = i;
+            candidate = resolveEnd(file, file.length - n + i, tail[i .. $]);
+            check(candidate.count <= candidate.size / 46 &&
+                (candidate.count != 0 || candidate.size == 0), "Impossible directory count");
         }
+        catch (ZipException ex)
+        {
+            // A marker in a stored member or comment can pass the EOF test.
+            // Preserve the diagnostic for a lone malformed or split archive.
+            if (ex.status != ZipStatus.invalid && ex.status != ZipStatus.unsupported)
+                throw ex;
+            rejected = ex;
+            continue;
+        }
+
+        // Only probe competing spans. A normal open reads the directory once.
+        if (found)
+        {
+            if (!hasDirectoryStart(file, candidate)) continue;
+            check(!hasDirectoryStart(file, selected), "Ambiguous ZIP end record");
+        }
+        selected = candidate;
+        found = true;
     }
-    check(at != size_t.max, "Missing ZIP end record");
-    auto end = file.length - n + at;
-    auto e = tail[at .. $];
+    if (found) return selected;
+    if (rejected !is null) throw rejected;
+    throw new ZipException(ZipStatus.invalid, "Missing ZIP end record");
+}
+
+private bool hasDirectoryStart(Source file, Directory d)
+{
+    return !d.count || u32(file.fetch(d.start, 4), 0) == 0x02014b50;
+}
+
+private Directory resolveEnd(Source file, ulong end, Bytes e)
+{
     auto disk = u16(e, 4), firstDisk = u16(e, 6);
     auto here = u16(e, 8), total = u16(e, 10);
     Directory d = Directory(u32(e, 16), u32(e, 12), total, e[22 .. $]);
@@ -129,7 +163,6 @@ package ZipEntry[] indexDirectory(Source file, ZipOptions options, out Bytes com
     auto d = directory(file);
     check(d.count <= options.maxEntries && d.size <= options.maxDirectoryBytes,
         "Directory limit exceeded", ZipStatus.limit);
-    check(d.count <= d.size / 46, "Impossible directory count");
     comment = d.comment;
     auto cd = file.fetch(d.start, d.size);
     auto entries = new ZipEntry[d.count];
