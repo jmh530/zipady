@@ -1,0 +1,6 @@
+{
+    "name": "zipio-consumer",
+    "targetType": "executable",
+    "license": "BSL-1.0",
+    "dependencies": { "zipio": { "path": ".." } }
+}
