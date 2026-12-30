@@ -1,0 +1,12 @@
+**/.dub/
+**/dub.selections.json
+**/__pycache__/
+*.obj
+*.o
+*.lib
+*.a
+*.pdb
+*.exe
+/zipio-test-*
+/examples/zipio-consumer
+/build/
