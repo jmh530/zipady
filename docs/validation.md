@@ -124,7 +124,7 @@ The large job raises the per-entry expansion cap to exactly the expected output 
 
 ## Selective I/O and memory
 
-Create `build` first if skipping large tests. Run on a machine with room for approximately 290 MiB of benchmark inputs and the largest whole-file read.
+Create `build` first if skipping large tests. The driver now keeps one input at a time in a temporary directory beside the executable. Allow 257 MiB for the largest input and enough memory for a whole-file read.
 
 ```sh
 ldc2 -O3 -release -Isource -i=zipio tools/measure.d -of=build/measure-linux
@@ -165,6 +165,39 @@ Each sample runs in a new process. One warmup pair is discarded, then five pairs
 For this fixed directory and member, zipio read a constant amount as unrelated payload grew. Index memory still grows with directory size and entry count. These timings are workload-specific.
 
 After the reader fixes through `89fcc2f`, a repeat with the same commands reproduced the logical byte counts in every row. At 256 MiB of unrelated data, Windows reported 5,763,072 peak bytes for zipio and 274,661,376 for std.zip. The WSL rerun used native Linux storage and reported 3,551,232 and 272,674,816 peak bytes respectively.
+
+## Directory scalability
+
+Use the LDC release executable from [Selective I/O and memory](#selective-io-and-memory). Run the command for your platform.
+
+```powershell
+python tools/measure.py build/measure.exe --directory
+```
+
+```sh
+python3 tools/measure.py build/measure-linux --directory
+```
+
+The directory benchmark uses empty Store members with unique ASCII names. It first increases the count with 16-byte names, then fixes the count at 100,000 and increases the name length. The names are shuffled decimal numbers padded on the left with zeros, so the longer names also share longer prefixes. Each directory record takes 46 bytes plus the name. The 100,000-entry files use ZIP64 end records.
+
+Both readers open the file, build their index, return the count and look up the last entry by name. The driver checks the count and central ordinal on every run. No payload is expanded. The table reports median process peak memory and elapsed time from five pairs after one warmup, using the reader at `59f8d21`, LDC 1.43.0 and native storage on each host.
+
+| Platform | Entries | Name bytes | zipio MiB | std.zip MiB | zipio ms | std.zip ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Windows | 1,000 | 16 | 5.39 | 5.41 | 0.695 | 0.652 |
+| Windows | 10,000 | 16 | 8.18 | 9.60 | 7.377 | 4.983 |
+| Windows | 100,000 | 16 | 31.86 | 41.79 | 102.365 | 51.810 |
+| Windows | 100,000 | 128 | 42.57 | 63.18 | 163.892 | 65.489 |
+| Windows | 100,000 | 512 | 79.20 | 136.52 | 308.526 | 103.327 |
+| WSL | 1,000 | 16 | 3.24 | 3.41 | 0.498 | 0.644 |
+| WSL | 10,000 | 16 | 5.94 | 7.21 | 8.228 | 6.056 |
+| WSL | 100,000 | 16 | 29.58 | 40.59 | 83.284 | 61.319 |
+| WSL | 100,000 | 128 | 40.30 | 62.03 | 105.664 | 75.854 |
+| WSL | 100,000 | 512 | 76.96 | 135.34 | 229.858 | 106.276 |
+
+At 100,000 entries, zipio used less peak memory and took longer than std.zip for each name length. With 512-byte names, zipio read 55,865,633 logical bytes and std.zip read the full 110,000,098 bytes. At 1,000 entries the directory fits in the tail search. Reading the directory again brought zipio to 127,557 logical bytes for a 108,022-byte file.
+
+The 55,800,000-byte directory fits the default 64 MiB directory limit, while the whole zipio process peaked above 76 MiB on both hosts. Set both `maxDirectoryBytes` and `maxEntries` when budgeting for metadata. These timings include index construction and cannot predict the cost of a second lookup on an open archive.
 
 ## Remaining limits and risks
 

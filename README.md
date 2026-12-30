@@ -86,6 +86,8 @@ The index retains the directory bytes and entry metadata, plus a name index. Ope
 
 The limits do not cap total process memory, cumulative reads or work across many cursors. Set them to suit the workload. Raw reads bypass expansion limits. CRC detects accidental corruption and provides no authentication.
 
+See the [directory measurements](docs/validation.md#directory-scalability) for the effect of entry counts and name lengths on indexing time and peak memory.
+
 ## Scope and validation
 
 Supports single-disk, unencrypted Store and DEFLATE archives with classic or ZIP64 size and offset fields, and marked or unmarked descriptors. See the [validation report](docs/validation.md) for format decisions, commands, measurements, unsupported features and unrun checks. This version has no writer, editor or extraction API.

@@ -1,4 +1,4 @@
-/// One process per sample. Both branches materialize the same selected member.
+/// One process per sample. Compare either verified output or directory lookup.
 module measure;
 
 import zipio;
@@ -65,7 +65,9 @@ else
 
 void main(string[] args)
 {
-    enforce(args.length == 3, "measure zipio|phobos ARCHIVE");
+    enforce(args.length == 3 || args.length == 4, "measure zipio|phobos ARCHIVE [LOOKUP_KEY]");
+    if (args.length == 4)
+        return measureDirectory(args[1], args[2], args[3]);
     ulong bytes;
     ubyte[] output;
     uint expected;
@@ -96,4 +98,30 @@ void main(string[] args)
     clock.stop();
     writefln("%s,%s,%s,%s,%s", bytes, peakBytes(), clock.peek.total!"usecs",
         output.length, expected);
+}
+
+// Include opening and one lookup. Neither reader expands any member.
+private void measureDirectory(string reader, string path, string key)
+{
+    size_t bytes, count, ordinal;
+    auto clock = StopWatch(AutoStart.yes);
+    if (reader == "zipio")
+    {
+        auto archive = openZip(path);
+        scope(exit) archive.close();
+        count = archive.length;
+        ordinal = archive.requireOne(key).index;
+        bytes = archive.bytesRead;
+    }
+    else
+    {
+        enforce(reader == "phobos");
+        auto input = read(path);
+        auto archive = new PhobosZip(input);
+        count = archive.directory.length;
+        ordinal = archive.directory[key].index;
+        bytes = input.length;
+    }
+    clock.stop();
+    writefln("%s,%s,%s,%s,%s", bytes, peakBytes(), clock.peek.total!"usecs", count, ordinal);
 }

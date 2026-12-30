@@ -10,9 +10,7 @@ The first release focuses on reading selected members of local ZIP and ZIP64 fil
 
 ## Further reader work
 
-Two questions can guide follow-up work.
-
-- **Which producer variants need support?** Collect small, reproducible archives from additional ZIP tools, especially for mixed ZIP64 descriptors. Check the exact payload and the next record boundary before relaxing any validation rule.
-- **How much memory does a large directory need?** The [current measurements](docs/validation.md#selective-io-and-memory) vary unrelated payload size with two entries. Vary entry counts and name lengths independently to measure the cost of indexing.
+- Extend the [six-producer compatibility checks](docs/validation.md#producer-compatibility) with Java and Go archives when those toolchains are available. Check raw payloads and record boundaries before relaxing validation rules.
+- Profile index construction for shuffled names with long common prefixes. The [directory measurements](docs/validation.md#directory-scalability) show lower peak memory and longer open times than std.zip at 100,000 entries. Preserve duplicate ordering and byte-exact lookup when evaluating changes.
 
 Writing, editing and filesystem extraction are outside 0.1.0. No later release is scheduled.
