@@ -52,6 +52,7 @@ def classic(members, order=None, comment=b""):
             if desc.startswith("marked"):
                 body += le("I", 0x08074b50)
             body += le("IQQ" if desc.endswith("64") else "III", crc, csize, size)
+        body += spec.get("after", b"")
         if central64:
             central += le("HHQQ", 1, 16, size, csize)
             size = csize = MAX
@@ -138,11 +139,25 @@ def small():
         dict(name=b"classic", desc="marked32"),
         dict(name=b"short", data=b"", desc="plain32", method=0),
         dict(name=b"wide", data=b"", desc="plain64", method=0),
+        dict(name=b"narrow-empty", data=b"", desc="marked32"),
+        dict(name=b"wide-padded", data=b"", desc="marked64", version=45, after=b"\0"),
+        dict(name=b"narrow-padded", desc="plain32", after=bytes(8)),
     ])
     (OUT / "zip64-descriptors.zip").write_bytes(zip64_end(mixed))
     bad = classic([dict(data=b"", desc="marked64", version=45)])
     bad[bad.index(b"PK\x01\x02") - 8] = 1
     (OUT / "zip64-bad-descriptor.zip").write_bytes(zip64_end(bad))
+    # A partial wide descriptor of an empty member has a valid narrow prefix.
+    # Build each case before computing offsets so the directory stays intact.
+    damaged = []
+    for marker in (b"", le("I", 0x08074b50)):
+        for method in (0, 8):
+            compressed = len(raw(b"")) if method == 8 else 0
+            prefix = marker + le("IQ", 0, compressed)
+            for suffix in [bytes(n) for n in range(1, 8)] + [le("Q", 1) + b"\0"]:
+                damaged.append(dict(data=b"", method=method, flags=8, version=45,
+                                    after=prefix + suffix))
+    (OUT / "zip64-partial.zip").write_bytes(zip64_end(classic(damaged)))
     (OUT / "offset-empty.zip").write_bytes(classic([
         dict(data=b"", desc="marked64", offset64=True),
         dict(data=b"", desc="plain64", offset64=True, method=0),

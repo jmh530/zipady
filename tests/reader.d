@@ -74,7 +74,7 @@ private ZipStatus consume(EntryCursor stream, CompressedCursor raw) @safe nothro
 {
     auto mixed = openZip(fixture("zip64-descriptors"));
     scope(exit) mixed.close();
-    foreach (i, length; [24, 24, 20, 16, 12, 20])
+    foreach (i, length; [24, 24, 20, 16, 12, 20, 16, 24, 12])
     {
         auto entry = mixed.entryAt(i);
         assert(mixed.local(entry).descriptorBytes == length);
@@ -88,6 +88,21 @@ private ZipStatus consume(EntryCursor stream, CompressedCursor raw) @safe nothro
     scope(exit) bad.close();
     expect(ZipStatus.invalid, { bad.openCompressed(bad.entryAt(0)); });
     expect(ZipStatus.invalid, { bad.readAll(bad.entryAt(0)); });
+}
+
+@safe unittest
+{
+    auto a = openZip(fixture("zip64-partial"));
+    scope(exit) a.close();
+    // Both markers and methods, with 1..7 trailing size bytes or a bad size
+    // followed by padding. Only selection should fail.
+    assert(a.length == 32);
+    foreach (e; a.entries)
+    {
+        expect(ZipStatus.invalid, { a.local(e); });
+        expect(ZipStatus.invalid, { a.openCompressed(e); });
+        expect(ZipStatus.invalid, { a.readAll(e); });
+    }
 }
 
 @safe unittest

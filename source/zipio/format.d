@@ -231,15 +231,15 @@ private uint descriptor(Source file, ulong pos, const ZipEntry e, bool requireWi
     bool allowWide = requireWide || e.mayUseWideDescriptor;
     auto b = file.fetch(pos, min(span, allowWide ? 24 : 16));
     auto longLen = allowWide ? matchingLength(b, e, true) : 0;
-    // An empty member's wide descriptor can start with a valid narrow one.
-    // Use the next record's position to resolve the width before accepting
-    // that prefix, even if the final eight bytes disagree with the directory.
-    if (!requireWide && allowWide && (span == 20 || span == 24))
+    auto shortLen = requireWide ? 0 : matchingLength(b, e, false);
+    // For empty output the high half of the compressed size can masquerade
+    // as the narrow output size. If bytes follow that prefix, require the
+    // complete wide size, even when padding follows the descriptor.
+    if (allowWide && !e.expanded && shortLen && span > shortLen)
     {
-        check(longLen == span, "Inconsistent ZIP64 descriptor");
+        check(longLen != 0, "Incomplete or inconsistent ZIP64 descriptor");
         return longLen;
     }
-    auto shortLen = requireWide ? 0 : matchingLength(b, e, false);
     check((shortLen == 0) != (longLen == 0), "Missing, ambiguous or inconsistent descriptor");
     return shortLen ? shortLen : longLen;
 }
