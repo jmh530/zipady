@@ -1,7 +1,8 @@
 # Zipady reader API
 
-Use `import zipady;` for the types and functions below. The
-[first example](../README.md#read-one-member) shows a complete DUB project.
+Use `import zipady;` for the types and functions below. To try the examples,
+start with the [demo project](../README.md#use-zipady-in-your-own-project)
+and the [sample archive](../testdata/mixed.zip).
 
 [Look up an entry](#select-a-member) · [Read and verify](#read-and-verify) ·
 [Inspect headers](#inspect-metadata) · [Set limits](#resource-limits) ·
@@ -78,6 +79,30 @@ const(ZipEntry) select(const ZipArchive archive, string name) @safe
 }
 ```
 
+### Choose between duplicate names
+
+The sample archive contains two entries named `x`. Both `requireOne("x")`
+and `find("x")` throw a `ZipException` with status `ZipStatus.ambiguous`.
+To see both entries, replace the last three lines inside `main` in the
+[demo project](../README.md#use-zipady-in-your-own-project) with this loop.
+
+```d
+foreach (entry; archive.findAll("x"))
+    writeln(entry.index, " ", entry.uncompressedSize, " bytes");
+```
+
+The output follows the order in the ZIP directory.
+
+```text
+0 6 bytes
+1 5 bytes
+```
+
+The six-byte entry contains `second` and the five-byte entry contains
+`first`. The program that wrote this ZIP listed the entries in the
+opposite order from their data on disk. To read the five-byte entry,
+use `archive.readAll(archive.entryAt(1))`.
+
 ## Read and verify
 
 | Call | Result | Use it when |
@@ -89,9 +114,9 @@ const(ZipEntry) select(const ZipArchive archive, string name) @safe
 
 ### Reuse a buffer
 
-The `forced` entry in the [sample](../testdata/mixed.zip) contains three
-bytes. With `archive` and `entry` from the first example, this code writes
-only those three bytes. The fourth byte keeps its original value.
+The `forced` entry in the sample archive contains three bytes. Replace
+the calls to `readAll` and `writeln` in the demo with the following code.
+The fourth byte keeps its original value.
 
 ```d
 ubyte[4] buffer = 42;
@@ -206,8 +231,21 @@ resolved sizes on the entry when deciding how much memory you need.
 
 ## Resource limits
 
-Pass a `ZipOptions` value to `openZip`. The archive copies it. A value
-equal to a limit is allowed. See the [example settings](../README.md#resource-policy).
+By default you can stream a 300 MiB entry but `readAll` will reject it
+because the result would exceed 256 MiB. If you already have a 300 MiB
+buffer, `readAllInto` can use it. Both streaming and `readAllInto` still
+check the decoded size and expansion ratio.
+
+To set lower limits, replace the `openZip` line in the demo with these
+two lines. Now you can stream up to 128 MiB per entry and `readAll` can
+allocate up to 8 MiB.
+
+```d
+auto options = ZipOptions(maxAllocation: 8UL << 20, maxExpandedBytes: 128UL << 20);
+auto archive = openZip(args[1], options);
+```
+
+The archive copies the options. A value equal to a limit is allowed.
 
 | Field | Default | What it limits |
 | --- | ---: | --- |
@@ -218,9 +256,8 @@ equal to a limit is allowed. See the [example settings](../README.md#resource-po
 | `maxExpansionRatio` | 10,000 | Decoded size divided by compressed size for one entry |
 
 Set `maxAllocation` to zero to require a caller buffer or streaming for
-nonempty entries. `readAllInto` and `openEntry` still enforce both
-expansion limits. Only `maxExpansionRatio` treats zero as disabling
-the check. Raw cursors skip the output allocation and expansion checks.
+nonempty entries. Only `maxExpansionRatio` treats zero as disabling the
+check. Raw cursors skip the output allocation and expansion checks.
 
 The directory, entry objects and name index take memory even if you
 never open an entry. Each DEFLATE cursor also uses a 64 KiB input buffer
@@ -271,3 +308,9 @@ Diagnostic text and numeric values can change.
 
 CRC-32 helps detect accidental corruption. It cannot establish who
 created the archive or whether someone deliberately altered it.
+
+## Generate the API reference
+
+Run `dub build --build=docs --skip-registry=all` from the repository
+root. Open `docs/package.html` in a browser and follow the links to
+the archive, entry and cursor declarations.

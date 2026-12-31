@@ -10,7 +10,7 @@ Zipady 0.1.0 will be the first release. You can try the
 - Open a local ZIP or ZIP64 file with `openZip(path)`. Read unencrypted
   Store and DEFLATE entries from single-disk archives.
 - Look up an entry by name or position. Use `requireOne` for a unique
-  name or `findAll` to keep [duplicate entries](README.md#choose-between-duplicate-names)
+  name or `findAll` to keep [duplicate entries](docs/api.md#choose-between-duplicate-names)
   in directory order. Inspect the original name bytes and both headers.
 - Read a whole entry with `readAll`, reuse a buffer with `readAllInto`
   or [stream the contents](README.md#stream-a-member) with `openEntry`.

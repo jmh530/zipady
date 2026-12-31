@@ -1,32 +1,44 @@
 # Zipady
 
-Read selected files from a ZIP or ZIP64 archive in D. Zipady uses the
-archive's directory to find each file without decompressing the others.
-Read an entire entry into a D array or stream it through a buffer of
-your own.
+Zipady reads ZIP and ZIP64 files in D. You can load one entry into a D
+array or stream it through a buffer without decompressing the other
+entries. Zipady uses Phobos and has no third-party DUB dependencies.
 
-[Read one member](#read-one-member) · [Use DUB](#use-zipady-in-your-own-project) ·
-[Duplicate names](#choose-between-duplicate-names) · [Streaming](#stream-a-member) ·
-[Reader API](docs/api.md) · [Changelog](CHANGELOG.md)
+Zipady is a reader for single-disk archives. It supports unencrypted
+entries stored without compression (Store) or compressed with DEFLATE.
+It doesn't write or edit archives or extract files to disk.
 
 ## Read one member
 
-The [sample archive](testdata/mixed.zip) contains an entry named `forced`
-with the three bytes `abc`. To check it with the [example program](examples/source/app.d),
-run these commands from the repository root with DUB and a 64-bit D compiler.
+With DUB and a 64-bit D compiler installed, clone Zipady and run the
+[example program](examples/source/app.d) on the [sample archive](testdata/mixed.zip).
 
 ```sh
-cd examples
+git clone https://github.com/jmh530/zipady.git
+cd zipady/examples
 dub run --skip-registry=all -- ../testdata/mixed.zip forced
 ```
 
-The program prints `Verified 3 bytes`. It reports an error if it can't
-find exactly one match or if the data fails verification.
+The program finds the entry named `forced`, reads the three bytes `abc`
+and prints `Verified 3 bytes` after checking the size and CRC-32.
 
 ### Use Zipady in your own project
 
-To read the bytes themselves, save this program as `demo/source/app.d`.
-It takes the path to the ZIP file as its only argument.
+If you cloned Zipady next to your DUB project, add
+`"zipady": { "path": "../zipady" }` to `dependencies` in your `dub.json`.
+
+To start from scratch, create `demo/source` alongside the `zipady` checkout.
+Save this file as `demo/dub.json`.
+
+```json
+{
+    "name": "demo",
+    "dependencies": { "zipady": { "path": "../zipady" } }
+}
+```
+
+Save the following program as `demo/source/app.d`. It reads the same
+entry into a D array and prints the byte values.
 
 ```d
 import zipady;
@@ -45,17 +57,6 @@ void main(string[] args) @safe
 }
 ```
 
-Put `demo` and your `zipady` checkout side by side. Save the following
-as `demo/dub.json`. If you already have a DUB project, add just the
-`zipady` dependency to its manifest.
-
-```json
-{
-    "name": "demo",
-    "dependencies": { "zipady": { "path": "../zipady" } }
-}
-```
-
 Run the program from `demo`. If your checkout has a different directory
 name, change `../zipady` in both the manifest and the command.
 
@@ -63,48 +64,23 @@ name, change `../zipady` in both the manifest and the command.
 dub run --skip-registry=all -- ../zipady/testdata/mixed.zip
 ```
 
-The program prints `[97, 98, 99]`, the byte values for `abc`. `readAll`
-checks the size and CRC-32 before it returns. You can keep the array
-after the archive closes.
-
-## Choose between duplicate names
-
-The same archive contains two entries named `x`. Calling `requireOne("x")`
-would throw a `ZipException` with status `ZipStatus.ambiguous`. To see
-both entries, replace the last three lines inside `main` with this loop.
-
-```d
-foreach (entry; archive.findAll("x"))
-    writeln(entry.index, " ", entry.uncompressedSize, " bytes");
-```
-
-The output follows the order in the ZIP directory.
-
-```text
-0 6 bytes
-1 5 bytes
-```
-
-The six-byte entry contains `second` and the five-byte entry contains
-`first`. The program that wrote this ZIP listed them in the opposite
-order from their data on disk. Pass the entry you want to `readAll`,
-or use `archive.entryAt(1)` to select the five-byte entry directly.
-
-If a file is optional, `archive.find(name)` returns `null` when it is
-missing. Like `requireOne`, it rejects duplicates. All lookups compare
-the [original name bytes](docs/api.md#select-a-member).
+The program prints `[97, 98, 99]`, the byte values for `abc`.
+`requireOne` throws if the name is missing or appears more than once.
+`readAll` verifies the contents before returning the array. You can
+keep the array after the archive closes.
 
 ## Stream a member
 
-For a large entry, you can reuse the same buffer for every read.
-Keep the `requireOne` line in the first program and replace the calls
-to `readAll` and `writeln` with the following code.
+By default, `readAll` can allocate up to 256 MiB for one entry. For
+larger files, use `openEntry` and reuse a buffer. To see how this works
+with just three bytes, replace the last two lines inside `main` with
+this loop and a two-byte buffer.
 
 ```d
 auto cursor = archive.openEntry(entry);
 scope(exit) cursor.close();
 
-ubyte[8192] buffer;
+ubyte[2] buffer;
 ulong total;
 while (true)
 {
@@ -115,63 +91,39 @@ while (true)
 writeln("Verified ", total, " bytes");
 ```
 
-The first read returns all three bytes of `abc`. The next read checks
-the CRC and returns zero. Only then does the program print
-`Verified 3 bytes`.
+The first read gives you `ab` and the second gives you `c`. Only
+`buffer[0 .. n]` belongs to the current read. The third read checks the
+CRC and returns zero, so the program prints `Verified 3 bytes`.
 
-For each positive count, use just `buffer[0 .. n]`. A short read can
-occur before the end. **Keep reading with a nonempty buffer until the
-call succeeds and returns zero.** An empty buffer always leaves the
-cursor where it was.
+**Keep reading with a nonempty buffer until the call succeeds and returns
+zero.** A short read can happen before the end. Closing the cursor early
+skips any remaining checks. The default [size and expansion limits](docs/api.md#resource-limits)
+still apply when you stream an entry.
 
-If you only need the beginning of an entry, call `cursor.verifyRemaining()`
-to discard the rest and check the whole entry. Calling `close()` early
-stops immediately and skips any checks still pending. If verification
-fails, discard any results based on the bytes you already read.
+## Using Zipady
 
-See the [reader API](docs/api.md#read-and-verify) for whole-entry buffers,
-raw compressed bytes and reads that return an error status.
+Keep the ZIP file unchanged while it's open and use each archive from
+one thread. The [reader guide](docs/api.md) covers the following tasks.
 
-## Resource policy
+| Task | Start here |
+| --- | --- |
+| Look up an optional file | [Entry lookup](docs/api.md#select-a-member) |
+| Read files that share a name | [Duplicate names](docs/api.md#choose-between-duplicate-names) |
+| Read into an array you already have | [Reuse a buffer](docs/api.md#reuse-a-buffer) |
+| Read the original DEFLATE stream | [Compressed bytes](docs/api.md#read-compressed-bytes) |
+| Handle errors in `@nogc` code | [Status codes](docs/api.md#check-the-status-without-throwing) |
+| Compare local and directory headers | [Entry metadata](docs/api.md#inspect-metadata) |
+| Set memory and expansion limits | [ZipOptions](docs/api.md#resource-limits) |
 
-By default, `readAll` can allocate up to 256 MiB for one result.
-For a 300 MiB entry, use `openEntry` to stream it or `readAllInto` if
-you already have a large enough buffer. Both still enforce the 1 GiB
-limit on the size of a decoded entry and the expansion ratio limit.
-
-To change the limits, replace the `openZip` line in the first program.
-These settings allow you to stream up to 128 MiB per entry and limit
-`readAll` to 8 MiB.
-
-```d
-auto options = ZipOptions(maxAllocation: 8UL << 20, maxExpandedBytes: 128UL << 20);
-auto archive = openZip(args[1], options);
-```
-
-The [full list of limits](docs/api.md#resource-limits) also covers
-directory size and entry count. Memory used by the index grows with
-the number of entries and the lengths of their names.
-
-## Supported archives and platforms
-
-Zipady reads unencrypted, single-disk archives using Store or DEFLATE.
-It supports classic ZIP and ZIP64, including data descriptors with or
-without a signature. It has no writer, editor or filesystem extraction API.
-
-Keep the file unchanged while it is open and use each archive from one
-thread. Zipady uses Phobos and the operating system's file APIs. It has
-no third-party DUB dependencies.
-
-We tested DMD 2.114.0 and LDC 1.43.0 on 64-bit Linux and Windows, and
-LDC 1.43.0 on Apple silicon. See the [validation report](docs/validation.md)
-for the test results, [known limitations](docs/validation.md#remaining-limits-and-risks)
-and [comparison with `std.zip`](docs/validation.md#selective-io-and-memory).
+## Developing Zipady
 
 Run `dub test --skip-registry=all` from the repository root for the
-offline tests. The [contributing guide](CONTRIBUTING.md) covers the
-example builds and package checks. [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml)
-runs on Linux and Windows for every push. The [macOS and large ZIP64
-checks](docs/validation.md#github-actions) run on request. See the
-[roadmap](ROADMAP.md) for the planned 0.1.0 release.
+offline tests. We tested DMD 2.114.0 and LDC 1.43.0 on 64-bit Linux
+and Windows, and LDC 1.43.0 on Apple silicon. The [validation report](docs/validation.md)
+covers [manual macOS and ZIP64 checks](docs/validation.md#github-actions),
+[known limitations](docs/validation.md#remaining-limits-and-risks) and
+[performance compared with `std.zip`](docs/validation.md#selective-io-and-memory).
 
-[Boost Software License 1.0](LICENSE)
+[Generate the API reference](docs/api.md#generate-the-api-reference) ·
+[Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) ·
+[Changelog](CHANGELOG.md) · [Boost Software License 1.0](LICENSE)
