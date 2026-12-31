@@ -10,6 +10,7 @@ import zipfile
 
 
 HERE = Path(__file__).resolve().parent
+PRODUCERS = ("7zip", "infozip", "bsdtar", "python", "dotnet", "phobos", "go", "java")
 FILES = {"folder/": b"", "empty": b"", "data.txt": b"zipio\n" * 1024,
          "caf\u00e9.txt": b"utf-8", "binary": bytes([0, 128, 255])}
 
@@ -31,7 +32,7 @@ def python_stream(path):
     path.write_bytes(pipe.getvalue())
 
 
-def generate(work, seven_zip):
+def generate(work, seven_zip, producers):
     def run(*args):
         return subprocess.run(args, cwd=work, check=True, stdout=subprocess.PIPE,
                               env=dict(os.environ, LC_ALL="C.UTF-8")).stdout
@@ -45,30 +46,44 @@ def generate(work, seven_zip):
         os.utime(path, (946728000, 946728000))
 
     names = [name.rstrip("/") for name in FILES]
-    run(seven_zip, "a", "-tzip", "-mcu=on", "-mtc=off", "7zip.zip", *names)
-    run("zip", "-X", "infozip.zip", *names)
-    run("zip", "-X", "-fz", "infozip64.zip", *names)
-    run("tar", "--format=zip", "--options", "zip:hdrcharset=CP437",
-        "-cf", "bsdtar.zip", *names)
-    run("tar", "--format=zip", "--options", "zip:zip64,zip:hdrcharset=UTF-8",
-        "-cf", "bsdtar64.zip", *names)
-    python_stream(work / "python-stream.zip")
-    output = run("pwsh", "-NoProfile", "-File", HERE / "dotnet.ps1", *FILES)
-    (work / "dotnet-stream.zip").write_bytes(output)
-    # Launch directly so the compiler cannot re-encode the Unicode argument.
-    binary = work / ("phobos.exe" if os.name == "nt" else "phobos")
-    run("dmd", HERE / "phobos.d", "-of" + binary.name)
-    run(binary, *FILES)
+    if "7zip" in producers:
+        run(seven_zip, "a", "-tzip", "-mcu=on", "-mtc=off", "7zip.zip", *names)
+    if "infozip" in producers:
+        run("zip", "-X", "infozip.zip", *names)
+        run("zip", "-X", "-fz", "infozip64.zip", *names)
+    if "bsdtar" in producers:
+        run("tar", "--format=zip", "--options", "zip:hdrcharset=CP437",
+            "-cf", "bsdtar.zip", *names)
+        run("tar", "--format=zip", "--options", "zip:zip64,zip:hdrcharset=UTF-8",
+            "-cf", "bsdtar64.zip", *names)
+    if "python" in producers:
+        python_stream(work / "python-stream.zip")
+    if "dotnet" in producers:
+        output = run("pwsh", "-NoProfile", "-File", HERE / "dotnet.ps1", *FILES)
+        (work / "dotnet-stream.zip").write_bytes(output)
+    if "phobos" in producers:
+        # Launch directly so the compiler cannot re-encode the Unicode argument.
+        binary = work / ("phobos.exe" if os.name == "nt" else "phobos")
+        run("dmd", HERE / "phobos.d", "-of" + binary.name)
+        run(binary, *FILES)
+    if "go" in producers:
+        output = run("go", "run", HERE / "gozip.go", *FILES)
+        (work / "go-stream.zip").write_bytes(output)
+    if "java" in producers:
+        output = run("java", HERE / "ZipSample.java", *FILES)
+        (work / "java-stream.zip").write_bytes(output)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--seven-zip", default="7z")
+    parser.add_argument("--only", nargs="+", choices=PRODUCERS, default=PRODUCERS,
+                        help="run only the named producers (default: all)")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        generate(work, args.seven_zip)
+        generate(work, args.seven_zip, args.only)
         samples = sorted(work.glob("*.zip"))
         for path in samples:
             with zipfile.ZipFile(path) as archive:

@@ -69,7 +69,7 @@ ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipio' '-c' '-singleobj' '
 
 ## Producer compatibility
 
-The [reader tests](../tests/reader.d) passed on Windows and Linux under WSL with both compilers for all eight [producer archives](../testdata/producers). Each contains a directory, an empty file, 6,144 bytes of compressible text, a file named `café.txt` and a three-byte binary file. Tests compare exact names, selected header fields, decoded bytes and descriptor lengths. They read raw payloads through a seven-byte buffer and check the endpoint against the next local record or the central directory.
+The [reader tests](../tests/reader.d) passed on Windows and Linux under WSL with both compilers for all ten [archives from eight producers](../testdata/producers). Each contains a directory, an empty file, 6,144 bytes of compressible text, a file named `café.txt` and a three-byte binary file. Tests compare exact names, selected header fields, decoded bytes and descriptor lengths. They read raw payloads through a seven-byte buffer and check the endpoint against the next local record or the central directory.
 
 | Producer on Windows | Sample | Observed format |
 | --- | --- | --- |
@@ -79,8 +79,10 @@ The [reader tests](../tests/reader.d) passed on Windows and Linux under WSL with
 | Python 3.14.7 zipfile | `python-stream` | Non-seekable stream, mixed 16-byte and 24-byte descriptors, local ZIP64 extras for two members and classic end record |
 | .NET 10.0.14 System.IO.Compression via PowerShell 7.6.9 | `dotnet-stream` | Output pipe, Store for empty entries and 16-byte descriptors on the three DEFLATE entries |
 | Phobos std.zip from DMD 2.114.0 | `phobos64` | ZIP64 end records and classic member sizes without descriptors |
+| Go 1.27.5 archive/zip | `go-stream` | 16-byte descriptors on all four files, including the stored binary file. Only the accented name sets the UTF-8 flag. |
+| OpenJDK 27.0.1.1 java.util.zip | `java-stream` | DEFLATE, UTF-8 flag and 16-byte descriptors on all five entries, including the directory and empty file |
 
-Every descriptor in these samples has a signature. The hand-framed cases also cover unmarked descriptors. The CP437 name contains byte `82` in hexadecimal where the UTF-8 name has `c3 a9`. The caller must supply the original bytes for lookup. No reader changes were needed. Java and Go were unavailable locally.
+Every descriptor in these samples has a signature. The hand-framed cases also cover unmarked descriptors. The CP437 name contains byte `82` in hexadecimal where the UTF-8 name has `c3 a9`. The caller must supply the original bytes for lookup. No reader changes were needed.
 
 Ordinary tests use the checked-in samples. To recreate them separately on Windows, put the listed tools on PATH, including `zip` from Rtools44 and Windows `tar` (bsdtar). The [generator](../tools/producers/generate.py) checks the five source names and contents with Python before copying the archives to the output directory.
 
@@ -88,7 +90,15 @@ Ordinary tests use the checked-in samples. To recreate them separately on Window
 python tools/producers/generate.py build/producers --seven-zip 'C:\Program Files\7-Zip\7z.exe'
 ```
 
+Use `--only` to select one or more producers. For example, the following runs [Go](../tools/producers/gozip.go) and [Java](../tools/producers/ZipSample.java) with only Python, Go and a JDK on PATH. Both samples were byte-identical across two consecutive runs on Windows.
+
+```powershell
+python tools/producers/generate.py build/producers --only go java
+```
+
 Timestamps, ordering and compressed bytes may vary by tool or host. Review generated samples before replacing checked-in files. These archives are independent of the missing pinned corpus.
+
+As a separate Windows check with DMD, a temporary consumer iterated over `archive.entries` and called `openEntry` and `verifyRemaining` for every member of both toolchain downloads. The [Go distribution](https://go.dev/dl/) (`go1.27.5.windows-amd64.zip`) passed for 15,674 entries and 247,623,631 expanded bytes. The [OpenJDK distribution](https://jdk.java.net/27/) (`openjdk-27.0.1.1_windows-x64_bin.zip`) passed for 563 entries and 392,955,165 expanded bytes. The downloads matched the publishers' SHA-256 checksums and are excluded from the repository.
 
 ## GitHub Actions
 

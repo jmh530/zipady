@@ -32,6 +32,16 @@ unittest
             assert(info.header.rawName == cast(const(ubyte)[]) name, label);
             if (name == accent)
                 assert(((e.central.flags & 0x800) != 0) == (label != "bsdtar"), label);
+            if (label == "go-stream")
+            {
+                assert(e.method == (name == "folder/" || name == "binary" ? 0 : 8), label);
+                assert(((e.central.flags & 0x800) != 0) == (name == accent), label);
+            }
+            if (label == "java-stream")
+            {
+                assert(e.method == 8, label);
+                assert((e.central.flags & 0x800) != 0, label);
+            }
             if (label == "infozip64")
             {
                 assert(info.header.compressed32 == uint.max && info.header.uncompressed32 == uint.max);
@@ -74,6 +84,8 @@ unittest
     checkProducer("bsdtar64", [0, 24, 24, 24, 24]);
     checkProducer("dotnet-stream", [0, 0, 16, 16, 16]);
     checkProducer("python-stream", [16, 24, 24, 16, 16]);
+    checkProducer("go-stream", [0, 16, 16, 16, 16]);
+    checkProducer("java-stream", [16, 16, 16, 16, 16]);
 }
 
 private void expect(ZipStatus code, scope void delegate() @safe action) @safe
