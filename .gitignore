@@ -11,3 +11,4 @@
 /examples/zipady-consumer
 /examples/zipady-consumer-test-*
 /build/
+/docs/*.html

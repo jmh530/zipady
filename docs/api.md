@@ -13,8 +13,9 @@ and the [sample archive](../testdata/mixed.zip).
 `openZip(path, options)` opens a local file and returns a `ZipArchive`.
 You can omit `options` to use the [default limits](#resource-limits).
 Zipady copies the options and indexes the central directory, the list of
-entries near the end of the ZIP file. It checks individual file headers
-when you select entries for reading.
+entries near the end of the ZIP file. Looking up an entry uses only
+that index. Zipady checks the local header when you call
+[`archive.local(entry)`](#inspect-metadata) or open the entry for reading.
 
 Use `scope(exit)` to close the archive even if a lookup or read throws.
 This function returns a verified array that the caller can keep.
@@ -260,9 +261,10 @@ nonempty entries. Only `maxExpansionRatio` treats zero as disabling the
 check. Raw cursors skip the output allocation and expansion checks.
 
 The directory, entry objects and name index take memory even if you
-never open an entry. Each DEFLATE cursor also uses a 64 KiB input buffer
-and native zlib state. These limits put no ceiling on total memory or on
-the sum of all entries you read. See the [directory measurements](validation.md#directory-scalability)
+never open an entry. Each cursor that decodes DEFLATE data uses a 64 KiB
+input buffer and native zlib state. A raw cursor needs neither. These
+limits put no ceiling on total memory or on the sum of all entries you
+read. See the [directory measurements](validation.md#directory-scalability)
 for examples of how entry count and name length affect memory.
 
 ## Close an archive

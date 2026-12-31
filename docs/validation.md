@@ -505,9 +505,12 @@ on long names.
 
 ### Local headers and descriptors
 
-When you select an entry, Zipady checks that its local name, flags and
-compression method agree with the directory. It checks lengths, CRC and
-any data descriptor against the available space and the directory values.
+Looking up an entry by name or index leaves its local header unchecked.
+When you call `local`, `openEntry` or `openCompressed`, Zipady checks that
+the local name, flags and compression method agree with the directory.
+`readAll` and `readAllInto` call `openEntry` internally. Zipady also checks
+lengths, CRC and any data descriptor against the available space and the
+directory values.
 Local timestamps and extra fields can differ. With bit 3 set, the local
 header can contain zero placeholders for the CRC and sizes.
 
@@ -541,8 +544,9 @@ The POSIX test checks `FD_CLOEXEC`. The Darwin flag comes from
 Zipady checks the available space before adding lengths to offsets.
 The expansion ratio check uses division to avoid overflow.
 
-Each DEFLATE cursor uses `etc.c.zlib.inflateInit2(stream, -15)` for raw
-DEFLATE. The stream stays at one native address allocated with `calloc`.
+Raw cursors from `openCompressed` skip zlib entirely. To decode a DEFLATE
+entry, `openEntry` initializes zlib with `etc.c.zlib.inflateInit2(stream, -15)`.
+The stream stays at one native address allocated with `calloc`.
 Closing the cursor calls `inflateEnd` and `free`. A finalizer releases
 the stream if the caller forgets to close it. Zipady clears borrowed
 buffer pointers after each call to zlib.
@@ -566,9 +570,9 @@ D garbage-collected allocation. It cannot measure zlib's native allocations.
   rejects encryption, signed or compressed central directories and
   trailing junk. A prefix works only if the stored offsets already
   account for it. Zipady does not repair archives or adjust offsets.
-- **Validation.** Opening a ZIP checks its directory. Local headers are
-  checked on selection and content is verified only after a complete
-  decoded read. Strict checks can reject files that more permissive
+- **Validation.** Opening a ZIP checks its directory. Inspecting or opening
+  an entry checks its local header. Only a complete decoded read verifies
+  the contents. Strict checks can reject files that more permissive
   readers accept. Zipady preserves unknown, well-formed extra fields.
 - **Memory and concurrency.** Keep the file unchanged and use one thread
   per open archive. The [limits](api.md#resource-limits) apply to the

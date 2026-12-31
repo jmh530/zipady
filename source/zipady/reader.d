@@ -12,7 +12,8 @@ import std.algorithm : cmp, sort;
 /// Open a file and index its central directory.
 ///
 /// The archive copies `options` and keeps the file open until you call
-/// `close`. Local headers are checked when you select an entry for reading.
+/// `close`. Lookups use the directory index. Zipady checks the local
+/// header when you call `local` or open the entry for reading.
 /// Opening the same file twice gives you two independent sets of entries.
 ///
 /// Throws: ZipException for file, directory or resource limit failures.
