@@ -1,10 +1,16 @@
 # Contributing to Zipady
 
-The [0.1.0 roadmap](ROADMAP.md) covers the file-backed reader. Keep the library usable through `import zipady` with Phobos and no third-party DUB dependencies. The project uses the [Boost Software License 1.0](LICENSE).
+The [first release](ROADMAP.md) focuses on reading ZIP and ZIP64 files.
+Keep the public API available through `import zipady;` and the library
+free of third-party DUB dependencies. Zipady uses the
+[Boost Software License 1.0](LICENSE).
 
 ## Run the offline tests
 
-Start in the repository root with DUB and a 64-bit D compiler on your path. The commands below use DMD. Repeat with `--compiler=ldc2` for LDC. See the [tested versions and Windows cache advice](docs/validation.md#environment-and-results).
+From the repository root, run the reader tests and the example
+application with DMD. To repeat with LDC, replace `--compiler=dmd` with
+`--compiler=ldc2`. You need DUB and a 64-bit D compiler. The ordinary
+tests use the ZIP files in the checkout.
 
 ```sh
 dub test --compiler=dmd --skip-registry=all
@@ -16,29 +22,70 @@ dub run --compiler=dmd --build=release --skip-registry=all -- ../testdata/refill
 cd ..
 ```
 
-The first example verifies 3 bytes. The second reads 140,045 compressed bytes and verifies 140,000 decoded bytes. The external project depends on the checkout by path. Testing both build modes checks that a consumer can use the library across a separate compilation boundary and in a combined build.
+The [example application](examples) depends on Zipady by path, just
+as a separate DUB project would. The first `dub test` in `examples`
+builds the library separately. The second compiles the application
+and library together. Both should pass.
+
+The first `dub run` prints `Verified 3 bytes`. The second reads 140,045
+compressed bytes and verifies 140,000 decoded bytes. See the
+[tested versions and Windows cache advice](docs/validation.md#reproduce-the-checks)
+if the build fails.
 
 ## Check the packaged example
 
-After committing changes to the package or [quick start](README.md#use-zipady-in-your-own-project), run these optional checks with Git, Python 3.9 or newer, DUB and the corresponding compiler.
+After committing a change to the package or the
+[standalone example](README.md#use-zipady-in-your-own-project), you can
+check the exact code a reader would copy from the README. These commands
+also require Git and Python 3.9 or newer.
 
 ```sh
 python tools/check_package.py --compiler=dmd
 python tools/check_package.py --compiler=ldc2
 ```
 
-The [check](tools/check_package.py) exports `HEAD` with `git archive`, so uncommitted edits are excluded. It creates a sibling DUB project from the README in a temporary directory with a fresh DUB cache. It checks the resolved library path, configuration, source files, dependencies and license, then runs the program offline and checks the decoded bytes. The script prints the tested commit. It requires no registry account or network access.
+The [script](tools/check_package.py) prints the commit it tests.
+It exports `HEAD` with `git archive`, so uncommitted changes are excluded.
+It creates a new project beside the exported library, checks which
+sources and dependencies DUB selected, verifies the license and runs
+the example with a fresh DUB cache. Everything runs locally.
 
 ## Add a regression test
 
-- Put format and cursor tests in [tests/reader.d](tests/reader.d). For a malformed archive, assert the specific `ZipStatus` and the operation that should detect it. Opening the archive, selecting a member and reading to verified end perform different checks.
-- Exercise public API changes from [examples](examples/source) using only the package import. Keep the [caller-buffer loops](examples/source/buffers.d) compiling with `@safe nothrow @nogc`. The compiler checks that the loops avoid D GC allocation. Native zlib can allocate separately.
-- Keep ordinary fixtures small and reproducible. If adding a generated case, update [tools/fixtures.py](tools/fixtures.py) and include its archive in [testdata](testdata). Regenerate with `python tools/fixtures.py` using Python 3.9 or newer. Review the diff for unrelated changes in compressed bytes across zlib versions. Running the ordinary tests requires no Python.
-- Keep large generated files out of Git. Use the [opt-in checks](docs/validation.md#opt-in-boundary-checks) for entry counts around 65,535, offsets beyond 4 GiB and expansion beyond 4 GiB.
-- The [producer samples](docs/validation.md#producer-compatibility) have a separate generator. Keep each archive as emitted by its producer so tests exercise the original record layout.
+Put ZIP format and cursor tests in [tests/reader.d](tests/reader.d).
+For a malformed file, check **when** the error occurs as well as the
+[status](docs/api.md#handle-failures). For example, a ZIP with a bad
+CRC can open successfully and return every byte before verification
+fails on the next read.
+
+Exercise public API changes from [examples/source](examples/source) with
+only `import zipady;` for library access. The [buffer example](examples/source/buffers.d)
+checks at compile time that both read loops work in `@safe nothrow @nogc`
+code. Native zlib allocations are separate.
+
+### Choose a test archive
+
+- **Small, constructed cases.** Edit [tools/fixtures.py](tools/fixtures.py),
+  run `python tools/fixtures.py` with Python 3.9 or newer and include the
+  new ZIP in [testdata](testdata). Check the diff for unrelated changes
+  in compressed bytes from a different zlib version.
+- **Files from other ZIP tools.** Use the [producer instructions](docs/validation.md#recreate-the-samples).
+  Keep the output exactly as the tool wrote it so tests exercise the
+  original record layout.
+- **Large ZIP64 cases.** Keep generated archives out of Git. Run the
+  [opt-in checks](docs/validation.md#opt-in-boundary-checks) for counts
+  around 65,535, offsets beyond 4 GiB and expansion beyond 4 GiB.
 
 ## Describe the change
 
-Explain the observed behavior and how to reproduce it. Include the compiler, OS and checks run. For format decisions, cite the relevant APPNOTE section and identify the producing tool when known. For performance changes, describe the workload and compare equivalent work using the [measurement procedure](docs/validation.md#selective-io-and-memory).
+Explain how to reproduce the behavior. Include the OS, compiler and
+checks you ran. For a format change, identify the tool that wrote the
+ZIP if known and cite the relevant section of the
+[APPNOTE](docs/validation.md#reader-decisions). For performance changes,
+compare the same work using the [measurement procedure](docs/validation.md#selective-io-and-memory).
 
-Update public Ddoc, the [API reference](docs/api.md), [examples](README.md#read-one-member) and [changelog](CHANGELOG.md) as applicable. For AI-assisted commits, issues and pull requests, end the message or description with a blank line and an `AI-Assisted-By` trailer identifying the tool, model and reasoning level.
+Update the public Ddoc, [API reference](docs/api.md),
+[examples](README.md#read-one-member) and [changelog](CHANGELOG.md)
+where appropriate. For AI-assisted commits, issues and pull requests,
+end the message or description with a blank line and an `AI-Assisted-By`
+trailer identifying the tool, model and reasoning level.

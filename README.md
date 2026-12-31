@@ -1,32 +1,32 @@
-# Zipady 0.1
+# Zipady
 
-Zipady is a file-backed ZIP and ZIP64 reader for D. Open an archive, look up a member by name or position, and read just that member. Zipady indexes the central directory and can stream the output into a caller-owned buffer.
+Read selected files from a ZIP or ZIP64 archive in D. Zipady uses the
+archive's directory to find each file without decompressing the others.
+Read an entire entry into a D array or stream it through a buffer of
+your own.
 
-Version 0.1 supports unencrypted Store and DEFLATE entries in single-disk archives. It targets 64-bit Windows, Linux and macOS, uses Phobos and the OS file APIs, and has no third-party DUB dependencies. Licensed under [BSL-1.0](LICENSE).
-
-See the [0.1 API reference](docs/api.md) for entry selection, buffer ownership, verification and error statuses.
+[Read one member](#read-one-member) · [Use DUB](#use-zipady-in-your-own-project) ·
+[Duplicate names](#choose-between-duplicate-names) · [Streaming](#stream-a-member) ·
+[Reader API](docs/api.md) · [Changelog](CHANGELOG.md)
 
 ## Read one member
 
-To try the [included example](examples/source/app.d) with DUB and a 64-bit D compiler, start in the checkout directory. This command streams the member named `forced` and prints `Verified 3 bytes`.
+The [sample archive](testdata/mixed.zip) contains an entry named `forced`
+with the three bytes `abc`. To check it with the [example program](examples/source/app.d),
+run these commands from the repository root with DUB and a 64-bit D compiler.
 
 ```sh
 cd examples
 dub run --skip-registry=all -- ../testdata/mixed.zip forced
 ```
 
+The program prints `Verified 3 bytes`. It reports an error if it can't
+find exactly one match or if the data fails verification.
+
 ### Use Zipady in your own project
 
-For a standalone example, create a `demo` directory next to the `zipady` checkout. Save this as `demo/dub.json`. If the checkout has a different name, adjust both relative paths below and keep the dependency key `zipady`.
-
-```json
-{
-    "name": "demo",
-    "dependencies": { "zipady": { "path": "../zipady" } }
-}
-```
-
-Save this as `demo/source/app.d`. The program reads the archive path from the command line and prints the decoded bytes after verification.
+To read the bytes themselves, save this program as `demo/source/app.d`.
+It takes the path to the ZIP file as its only argument.
 
 ```d
 import zipady;
@@ -41,118 +41,137 @@ void main(string[] args) @safe
 
     const entry = archive.requireOne("forced");
     auto bytes = archive.readAll(entry);
-    writeln(bytes);  // [97, 98, 99]
+    writeln(bytes);
 }
 ```
 
-Run from `demo`. The ZIP path is relative to the program's working directory.
+Put `demo` and your `zipady` checkout side by side. Save the following
+as `demo/dub.json`. If you already have a DUB project, add just the
+`zipady` dependency to its manifest.
+
+```json
+{
+    "name": "demo",
+    "dependencies": { "zipady": { "path": "../zipady" } }
+}
+```
+
+Run the program from `demo`. If your checkout has a different directory
+name, change `../zipady` in both the manifest and the command.
 
 ```sh
 dub run --skip-registry=all -- ../zipady/testdata/mixed.zip
 ```
 
-The sample contains exactly one `forced` entry. For a missing or duplicated name, `requireOne` throws a [`ZipException`](docs/api.md#handle-failures) with status `missing` or `ambiguous`.
+The program prints `[97, 98, 99]`, the byte values for `abc`. `readAll`
+checks the size and CRC-32 before it returns. You can keep the array
+after the archive closes.
 
-For a caller-owned buffer, `archive.readAllInto(entry, buffer)` returns the verified length. The buffer must hold the entire advertised output. Any extra space is untouched. Discard the destination on failure.
+## Choose between duplicate names
+
+The same archive contains two entries named `x`. Calling `requireOne("x")`
+would throw a `ZipException` with status `ZipStatus.ambiguous`. To see
+both entries, replace the last three lines inside `main` with this loop.
+
+```d
+foreach (entry; archive.findAll("x"))
+    writeln(entry.index, " ", entry.uncompressedSize, " bytes");
+```
+
+The output follows the order in the ZIP directory.
+
+```text
+0 6 bytes
+1 5 bytes
+```
+
+The six-byte entry contains `second` and the five-byte entry contains
+`first`. The program that wrote this ZIP listed them in the opposite
+order from their data on disk. Pass the entry you want to `readAll`,
+or use `archive.entryAt(1)` to select the five-byte entry directly.
+
+If a file is optional, `archive.find(name)` returns `null` when it is
+missing. Like `requireOne`, it rejects duplicates. All lookups compare
+the [original name bytes](docs/api.md#select-a-member).
 
 ## Stream a member
 
-For larger entries, replace the `readAll` and `writeln` lines in `main` with this loop. Only the first `n` bytes of each block belong to the current read.
+For a large entry, you can reuse the same buffer for every read.
+Keep the `requireOne` line in the first program and replace the calls
+to `readAll` and `writeln` with the following code.
 
 ```d
 auto cursor = archive.openEntry(entry);
 scope(exit) cursor.close();
-ubyte[8192] block;
+
+ubyte[8192] buffer;
+ulong total;
 while (true)
 {
-    auto n = cursor.readInto(block[]);
-    if (!n) break;
-    // Use block[0 .. n] provisionally here.
+    auto n = cursor.readInto(buffer[]);
+    if (n == 0) break;
+    total += n;
 }
-assert(cursor.verified);
+writeln("Verified ", total, " bytes");
 ```
 
-A successful **nonempty** decoded read returning zero means verification is complete. The last positive read can still be followed by a CRC or stream error. An empty request does nothing. Call `cursor.verifyRemaining()` to consume and check the rest explicitly. Early `close()` releases resources without reading further. Make any irreversible use of the bytes conditional on successful verification.
+The first read returns all three bytes of `abc`. The next read checks
+the CRC and returns zero. Only then does the program print
+`Verified 3 bytes`.
 
-`archive.openCompressed(entry)` returns a separate raw cursor with the same read and close operations. It exposes exactly the stored or raw DEFLATE bytes, excluding header, descriptor and padding. It validates the record layout on open. A raw EOF says nothing about the decoded length, stream integrity or CRC.
+For each positive count, use just `buffer[0 .. n]`. A short read can
+occur before the end. **Keep reading with a nonempty buffer until the
+call succeeds and returns zero.** An empty buffer always leaves the
+cursor where it was.
 
-Both cursors offer `tryReadInto` for `@safe nothrow @nogc` code. This helper counts decoded bytes and publishes the total only on verified success.
+If you only need the beginning of an entry, call `cursor.verifyRemaining()`
+to discard the rest and check the whole entry. Calling `close()` early
+stops immediately and skips any checks still pending. If verification
+fails, discard any results based on the bytes you already read.
 
-```d
-ZipStatus countVerified(EntryCursor cursor, out ulong total) @safe nothrow @nogc
-{
-    ubyte[8192] block;
-    ulong count;
-    while (true)
-    {
-        size_t n;
-        auto status = cursor.tryReadInto(block[], n);
-        if (status != ZipStatus.ok) return status;
-        if (!n) break;
-        count += n;
-    }
-    total = count;
-    return ZipStatus.ok;
-}
-```
-
-Use a freshly opened cursor to count the whole member. Read errors persist until close. Check the status before using the count. The compiler checks these attributes in the [external buffer example](examples/source/buffers.d) and unit tests. Opening archives and cursors allocates. Native zlib can allocate C memory during a read. The throwing API can allocate an exception.
-
-## Entries, duplicates and lifetime
-
-- `archive.length`, `entryAt(index)` and `entries` use zero-based central directory order. `entries` copies the reference array. Each entry has its own snapshot identity. Reopening the same path creates new identities.
-- `find(name)` returns null on a miss. `requireOne(name)` throws on a miss. Both reject multiple matches. `findAll(name)` returns all matches in central order. Pass a string or byte slice. Lookup compares bytes exactly, including case and separators.
-- `entry.rawName` preserves the bytes. `entry.name` views them as a D string and may contain invalid UTF-8. No decoding, normalization or path sanitization is performed. Never use a name directly as an extraction path.
-- `entry.central` and `archive.local(entry).header` expose distinct field values, including extras and 32-bit placeholders. Use `entry.compressedSize`, `entry.uncompressedSize` and `entry.localOffset` for resolved 64-bit values. `archive.local(entry)` also reports `payloadOffset` and `descriptorBytes`.
-- Interleave independent cursors on one thread. Assigning a cursor reference shares its position. Close cursors before closing the archive. Close is idempotent. Closing the archive invalidates all open cursors. Keep the file unchanged throughout its lifetime. The snapshot binds handles to one index and does not protect against in-place file changes.
-- Failures throw `ZipException` with a `ZipStatus` in `.status`. Unsupported members can be listed. Selecting one for either kind of read fails.
+See the [reader API](docs/api.md#read-and-verify) for whole-entry buffers,
+raw compressed bytes and reads that return an error status.
 
 ## Resource policy
 
-Pass a `ZipOptions` value as the second argument of `openZip`. The archive copies the options. Limits are inclusive.
+By default, `readAll` can allocate up to 256 MiB for one result.
+For a 300 MiB entry, use `openEntry` to stream it or `readAllInto` if
+you already have a large enough buffer. Both still enforce the 1 GiB
+limit on the size of a decoded entry and the expansion ratio limit.
 
-| Field | Default | Applies to |
-| --- | ---: | --- |
-| `maxEntries` | 1,000,000 | Index count |
-| `maxDirectoryBytes` | 64 MiB | Central directory bytes |
-| `maxAllocation` | 256 MiB | Output allocated by `readAll` |
-| `maxExpandedBytes` | 1 GiB | Decoded bytes per member |
-| `maxExpansionRatio` | 10,000 | Decoded / compressed size per member. Zero disables this check |
-
-For example, allow streaming up to 128 MiB per member and limit `readAll` to 8 MiB. Other fields keep their defaults.
+To change the limits, replace the `openZip` line in the first program.
+These settings allow you to stream up to 128 MiB per entry and limit
+`readAll` to 8 MiB.
 
 ```d
 auto options = ZipOptions(maxAllocation: 8UL << 20, maxExpandedBytes: 128UL << 20);
-auto archive = openZip(path, options);
-scope(exit) archive.close();
+auto archive = openZip(args[1], options);
 ```
 
-Only `maxExpansionRatio` treats zero as disabled. Set `maxAllocation` to zero to require caller storage or streaming for nonempty members. Both still enforce the expansion limits.
+The [full list of limits](docs/api.md#resource-limits) also covers
+directory size and entry count. Memory used by the index grows with
+the number of entries and the lengths of their names.
 
-The index retains the directory bytes and entry metadata, plus a name index. Opening reads at most 65,557 tail bytes, checks candidate end records and reads the bounded directory. Checking ZIP64 locators or competing directory spans can require additional positioned reads. Small files may fit entirely in the tail. The reader bounds selected records by the next physical member or the directory. Each DEFLATE cursor has a 64 KiB input buffer and a stable native stream. Exact input consumption, DEFLATE end, output length and CRC-32 are checked even for empty output and zero CRC. No decoded byte beyond the declared size is delivered.
+## Supported archives and platforms
 
-The limits do not cap total process memory, cumulative reads or work across many cursors. Set them to suit the workload. Raw reads bypass expansion limits. CRC detects accidental corruption and provides no authentication.
+Zipady reads unencrypted, single-disk archives using Store or DEFLATE.
+It supports classic ZIP and ZIP64, including data descriptors with or
+without a signature. It has no writer, editor or filesystem extraction API.
 
-See the [directory measurements](docs/validation.md#directory-scalability) for the effect of entry counts and name lengths on indexing time and peak memory.
+Keep the file unchanged while it is open and use each archive from one
+thread. Zipady uses Phobos and the operating system's file APIs. It has
+no third-party DUB dependencies.
 
-## Scope and validation
+We tested DMD 2.114.0 and LDC 1.43.0 on 64-bit Linux and Windows, and
+LDC 1.43.0 on Apple silicon. See the [validation report](docs/validation.md)
+for the test results, [known limitations](docs/validation.md#remaining-limits-and-risks)
+and [comparison with `std.zip`](docs/validation.md#selective-io-and-memory).
 
-The reader accepts classic or ZIP64 size and offset fields and marked or unmarked descriptors. See the [validation report](docs/validation.md) for format decisions, commands, measurements, unsupported features and unrun checks. This version has no writer, editor or extraction API.
+Run `dub test --skip-registry=all` from the repository root for the
+offline tests. The [contributing guide](CONTRIBUTING.md) covers the
+example builds and package checks. [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml)
+runs on Linux and Windows for every push. The [macOS and large ZIP64
+checks](docs/validation.md#github-actions) run on request. See the
+[roadmap](ROADMAP.md) for the planned 0.1.0 release.
 
-[Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml) runs on Linux and Windows for pushes and pull requests. For a manual run, choose **Run workflow** and select the branch. Check **Run macOS only** for Apple silicon testing before each release. Check **Include large ZIP64 tests** to add the [boundary checks](docs/validation.md#opt-in-boundary-checks) on the selected platforms. Both options default to off. The ordinary tests use checked-in fixtures and need no Python installation.
-
-Run the offline tests and examples from the checkout root.
-
-```sh
-dub test --compiler=dmd --skip-registry=all
-dub test --compiler=ldc2 --skip-registry=all
-cd examples
-dub test --combined --skip-registry=all
-dub run --skip-registry=all -- ../testdata/mixed.zip
-dub run --skip-registry=all -- ../testdata/mixed.zip forced
-dub run --skip-registry=all -- ../testdata/refill.zip x --buffers
-```
-
-## Project status
-
-The first planned release is 0.1.0. See the [changelog](CHANGELOG.md) for implemented features and the [roadmap](ROADMAP.md) for remaining work. The [contributing guide](CONTRIBUTING.md) covers offline development and the [release checklist](docs/release-checklist.md) covers candidate verification.
+[Boost Software License 1.0](LICENSE)

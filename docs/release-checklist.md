@@ -1,27 +1,56 @@
 # Zipady 0.1.0 release checklist
 
-Use a fresh copy of this checklist for each candidate. Keep run links, logs and results alongside the candidate SHA so recording a result does not change the commit under test. The [validation report](validation.md) records earlier work.
+Keep a copy of this checklist with the run links and logs for each
+candidate. Save it outside the tracked files so recording a result
+leaves the commit you tested unchanged. The [validation report](validation.md)
+lists earlier results.
 
 ## Prepare the candidate
 
-- [ ] Check that the [library manifest](../dub.json), [consumer dependency](../examples/dub.json), package import and [README](../README.md) all use `zipady`.
-- [ ] Check that the [license](../LICENSE) and both DUB manifests specify BSL-1.0. Check that the library has no third-party DUB dependencies and excludes the test modules.
-- [ ] Review the [changelog](../CHANGELOG.md) for 0.1.0 and the [API reference](api.md) against the code. Check defaults, duplicate lookup behavior, cursor lifetime, late failures and the distinction between raw and verified output.
-- [ ] Finish any release edits before recording the candidate. Confirm `git status --short` is empty and save the full output of `git rev-parse HEAD`.
+- [ ] Check that the [library](../dub.json), [example](../examples/dub.json)
+  and [README](../README.md) use `zipady` as the package name and D import.
+- [ ] Check the [license](../LICENSE) and both DUB manifests for BSL-1.0.
+  Confirm that the library has no third-party DUB dependencies and that
+  its build excludes the test modules.
+- [ ] Compare the [changelog](../CHANGELOG.md) and [reader API](api.md)
+  with the code. Check the default limits, duplicate names, cursor
+  lifetimes, late CRC failures and the distinction between raw reads
+  and verified output.
+- [ ] Finish the release edits. Confirm `git status --short` is empty
+  and record the full commit ID from `git rev-parse HEAD`.
 
 ## Test the recorded commit
 
-- [ ] Run the [packaged example](../CONTRIBUTING.md#check-the-packaged-example) with both compilers. Confirm the reported commit matches the recorded SHA.
-- [ ] Confirm [Reader CI](../.github/workflows/ci.yml) passed on Linux and Windows with DMD and LDC. Check each run's commit SHA. The jobs cover the reader, separate and combined consumer tests, and both streaming examples in release mode. The [offline commands](../CONTRIBUTING.md#run-the-offline-tests) reproduce those checks locally.
-- [ ] **Run macOS manually before release.** Open [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml), choose **Run workflow** on the candidate branch and check **Run macOS only**. Confirm the run used the recorded SHA and passed on Apple silicon with LDC. Allow time for the runner queue. Cross-compilation alone leaves native linking and execution unchecked.
+Check the commit ID on every run. If you change the candidate, repeat
+these checks on the new commit.
 
-If the candidate changes, record the new SHA and check the runs again, including a fresh manual macOS run.
+- [ ] Run the [packaged example](../CONTRIBUTING.md#check-the-packaged-example)
+  with DMD and LDC. Check the commit ID printed by the script.
+- [ ] Confirm all four Linux and Windows jobs passed in
+  [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml).
+  Each job tests the reader and both application build modes, then runs
+  the release examples. You can [repeat the checks locally](../CONTRIBUTING.md#run-the-offline-tests).
+- [ ] **Run macOS manually before release.** In Reader CI, select
+  **Run workflow**, choose the candidate branch and check **Run macOS only**.
+  Confirm the LDC job passed on Apple silicon. Allow time for the runner
+  queue. A job cancelled before the tests start gives no result.
 
 ## Record coverage and exceptions
 
-- [ ] Record whether the [opt-in boundary checks](validation.md#opt-in-boundary-checks) were repeated and on which platforms. In [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml), select **Include large ZIP64 tests**. Leave **Run macOS only** unchecked for Linux and Windows. Check both options for a separate macOS run. Check counts, the sparse offset and streamed expansion independently.
-- [ ] If the 17 pinned cases and expected results are available, run them and record each outcome. Otherwise mark them unavailable. Keep the independent offline fixtures separate in the report.
-- [ ] For changes to indexing, I/O or buffering, review the [selective I/O and memory comparison](validation.md#selective-io-and-memory). Identify the tested revision and platform for any new figures. Label earlier measurements as historical.
-- [ ] Summarize failures, skipped checks and [remaining limitations](validation.md#remaining-limits-and-risks) for the maintainer. Confirm the intended release SHA still matches the tested commit.
+- [ ] Record which platforms ran the [large ZIP64 tests](validation.md#opt-in-boundary-checks).
+  To cover all three, enable **Include large ZIP64 tests** in two manual
+  runs. Leave **Run macOS only** off for Linux and Windows and turn it
+  on for the macOS run. Check entry counts, sparse offsets and streamed
+  expansion separately.
+- [ ] If the 17 original ZIP files and expected results are available,
+  record each outcome separately from the checked-in samples. Otherwise
+  mark those cases unavailable.
+- [ ] For changes to indexing, I/O or buffering, review the
+  [comparison with `std.zip`](validation.md#selective-io-and-memory).
+  Identify the commit and platform for any new figures and label
+  earlier measurements as historical.
+- [ ] Record failures, skipped checks and [remaining limitations](validation.md#remaining-limits-and-risks).
+  Confirm the intended release commit still matches the tested commit.
 
-This checklist ends at the release decision. Name reservation, tagging and publication are separate maintainer actions.
+The maintainer decides whether to release. Name reservation, tagging
+and publication are separate steps.

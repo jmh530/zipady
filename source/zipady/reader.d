@@ -1,4 +1,4 @@
-/// Opening, exact name lookup and materialization.
+/// Open a ZIP file, find entries and read their contents.
 module zipady.reader;
 
 import zipady.types;
@@ -9,8 +9,12 @@ import std.algorithm : cmp, sort;
 
 @safe:
 
-/// Open a file snapshot and index its directory without opening individual records.
-/// The archive copies options. Keep the file unchanged until close().
+/// Open a file and index its central directory.
+///
+/// The archive copies `options` and keeps the file open until you call
+/// `close`. Local headers are checked when you select an entry for reading.
+/// Opening the same file twice gives you two independent sets of entries.
+///
 /// Throws: ZipException for file, directory or resource limit failures.
 ZipArchive openZip(string path, ZipOptions options = ZipOptions.init)
 {
@@ -99,7 +103,8 @@ final class ZipArchive
         return source ~ (inout(ZipEntry)[]).init;
     }
 
-    /// A shallow copy. Reordering it leaves the archive index intact.
+    /// A copy of the entry references in directory order. Reordering this
+    /// array leaves the archive index intact. Use `entryAt` to avoid the copy.
     @property inout(ZipEntry)[] entries() inout
     {
         ensureOpen();
@@ -129,7 +134,8 @@ final class ZipArchive
         return lo;
     }
 
-    /// Return null for a missing name. Duplicates are an error.
+    /// Return the entry with this exact name, or null if it is missing.
+    /// More than one match raises a `ZipException` with status `ambiguous`.
     inout(ZipEntry) find(scope const(char)[] name) inout
     {
         return find(cast(const(ubyte)[]) name);
@@ -145,7 +151,7 @@ final class ZipArchive
         return byName[i];
     }
 
-    /// Return all byte-exact matches in central order.
+    /// Return every byte-for-byte match in directory order, or an empty array.
     inout(ZipEntry)[] findAll(scope const(char)[] name) inout
     {
         return findAll(cast(const(ubyte)[]) name);
@@ -194,8 +200,9 @@ final class ZipArchive
         return new CompressedCursor(file, e, local(e));
     }
 
-    /// Start an independent decoded stream at the beginning of the member.
-    /// Finish with a nonempty read returning zero or call verifyRemaining().
+    /// Start an independent decoded stream at the beginning of the entry.
+    /// Read into a nonempty buffer until `readInto` returns zero, or call
+    /// `verifyRemaining` to discard the rest and finish verification.
     EntryCursor openEntry(const ZipEntry e)
     {
         validate(e);
@@ -221,7 +228,9 @@ final class ZipArchive
         return dst;
     }
 
-    /// Write and verify the whole entry. A larger buffer's suffix is untouched.
+    /// Write the whole entry into `dst` and return the verified byte count.
+    /// Any extra space is untouched. A short buffer raises `bufferTooSmall`
+    /// before writing. A later integrity error may leave data in `dst`.
     size_t readAllInto(const ZipEntry e, scope ubyte[] dst)
     {
         validate(e);
