@@ -1,7 +1,9 @@
-# Zipady 0.1 validation
+# Zipady 0.1.0 validation
 
-Zipady passed the reader, application and large ZIP64 tests on Linux,
-Windows and Apple silicon at [`a2e71b0`](https://github.com/jmh530/zipady/commit/a2e71b0f7ce394131cdf72412942fe82579b73f6).
+[Zipady 0.1.0](https://github.com/jmh530/zipady/releases/tag/v0.1.0)
+passed the reader, application and large ZIP64 tests on Linux, Windows
+and Apple silicon. The release tag points to
+[`b00fbd4`](https://github.com/jmh530/zipady/commit/b00fbd4c680f534fc38316654bc00696fa264193).
 The tests include files from eight ZIP producers and archives built
 specifically to exercise errors and size limits. The original set of
 17 comparison cases and its expected results were unavailable.
@@ -15,27 +17,38 @@ specifically to exercise errors and size limits. The original set of
 
 ### GitHub-hosted tests
 
-On 2026-12-31 the [routine jobs](https://github.com/jmh530/zipady/actions/runs/52977916847)
-passed on Linux and Windows. The manual runs below also checked entry
-counts around 65,535, an offset beyond 4 GiB and an entry that expands
-to 4 GiB plus one byte.
+On 2026-12-31 all four Linux and Windows jobs passed on both the
+[release commit](https://github.com/jmh530/zipady/actions/runs/53005770978)
+and the [tag push](https://github.com/jmh530/zipady/actions/runs/53007759000).
+On Apple silicon, both the [routine suite](https://github.com/jmh530/zipady/actions/runs/53006173754)
+and the [suite with large ZIP64 tests](https://github.com/jmh530/zipady/actions/runs/53006180467)
+passed in manual runs.
 
-| Platform | DMD 2.114.0 | LDC 1.43.0 | Run with large ZIP64 tests |
+| Hosted platform | DMD 2.114.0 | LDC 1.43.0 | Where the large ZIP64 tests ran |
 | --- | --- | --- | --- |
-| Ubuntu 24.04 x86-64 | Passed | Passed | [Run 4](https://github.com/jmh530/zipady/actions/runs/52978163990) |
-| Windows Server 2025 x86-64 | Passed | Passed | [Run 4](https://github.com/jmh530/zipady/actions/runs/52978163990) |
-| macOS 15 on Apple silicon | Unrun | Passed | [Run 5](https://github.com/jmh530/zipady/actions/runs/52978193116) |
+| Ubuntu 24.04 x86-64 | Passed | Passed | Locally on Ubuntu 22.04 under WSL2 |
+| Windows Server 2025 x86-64 | Passed | Passed | Locally on Windows 10 x64 |
+| macOS 15 on Apple silicon | Unrun | Passed | [GitHub Actions with LDC](https://github.com/jmh530/zipady/actions/runs/53006180467/job/164124333171) |
 
-GitHub could not assign a runner to [run 3](https://github.com/jmh530/zipady/actions/runs/52978155354)
-and cancelled the macOS job before any tests ran. Run 5 used the same
-commit and completed the full macOS suite.
+### Installing from DUB
+
+On Windows and Linux under WSL2, we ran the [README project](../README.md#use-zipady-in-your-own-project)
+with an empty DUB cache and no selections file. DUB 1.42.0 resolved
+`"zipady": "~>0.1.0"` to [0.1.0](https://code.dlang.org/packages/zipady).
+The program printed `[97, 98, 99]` with DMD and LDC on both systems.
+
+The six library modules, license and sample ZIP matched the release tag
+byte for byte. DUB selected no third-party dependencies or test modules.
+The downloaded manifest included the release version and explicit
+defaults for the source path and configuration target types.
 
 ### Local tests
 
-On 2026-12-30 both compilers passed the reader tests, external DUB
-application tests and large ZIP64 checks on Windows 10 build 19045
-and Ubuntu 22.04 under WSL2 (Linux 6.18.58.1). Both systems were x86-64
-and used DUB 1.42.0. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8.
+We ran the reader tests, external DUB application tests and large ZIP64
+checks during development on Windows 10 build 19045 and Ubuntu 22.04
+under WSL2 (Linux 6.18.58.1). We repeated the package and large ZIP64
+checks on the release commit with both compilers. Both systems were
+x86-64 and used DUB 1.42.0. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8.
 
 The ordinary tests run offline with DUB and a 64-bit D compiler.
 Python is used for fixture generation, measurements and the optional
@@ -244,8 +257,11 @@ dmd '-O' '-Isource' '-i=zipady' 'tests/large.d' '-ofbuild\large-dmd.exe'
 ./build/large-dmd.exe build/large
 ```
 
-All four local runs and all five hosted jobs with the large tests
-enabled returned the same results.
+For 0.1.0, the four local runs on Windows and Linux and the hosted
+Apple silicon run returned the same results. Earlier hosted checks at
+[`a2e71b0`](https://github.com/jmh530/zipady/commit/a2e71b0f7ce394131cdf72412942fe82579b73f6)
+also passed on [Linux and Windows](https://github.com/jmh530/zipady/actions/runs/52978163990)
+and [macOS](https://github.com/jmh530/zipady/actions/runs/52978193116).
 
 | Case | Observed |
 | --- | --- |

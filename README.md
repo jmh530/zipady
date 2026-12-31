@@ -1,5 +1,7 @@
 # Zipady
 
+[![DUB version](https://img.shields.io/dub/v/zipady.svg)](https://code.dlang.org/packages/zipady)
+
 Zipady reads ZIP and ZIP64 files in D. You can load one entry into a D
 array or stream it through a buffer without decompressing the other
 entries. Zipady uses Phobos and has no third-party DUB dependencies.
@@ -10,37 +12,25 @@ It doesn't write or edit archives or extract files to disk.
 
 ## Read one member
 
-With DUB and a 64-bit D compiler installed, clone Zipady and run the
-[example program](examples/source/app.d) on the [sample archive](testdata/mixed.zip).
-
-```sh
-git clone https://github.com/jmh530/zipady.git
-cd zipady/examples
-dub run --skip-registry=all -- ../testdata/mixed.zip forced
-```
-
-The program finds the entry named `forced`, reads the three bytes `abc`
-and prints `Verified 3 bytes` after checking the size and CRC-32.
+To use [Zipady from DUB](https://code.dlang.org/packages/zipady), add
+`"zipady": "~>0.1.0"` to `dependencies` in your project's `dub.json`
+and use `import zipady;` in your D code. You'll need a 64-bit D compiler.
 
 ### Use Zipady in your own project
 
-For a local checkout next to your DUB project, add
-`"zipady": { "path": "../zipady" }` to `dependencies` in your `dub.json`.
-Once [0.1.0](CHANGELOG.md#010) is available in the DUB registry, you
-can use `"zipady": "~>0.1.0"` instead. Both use `import zipady;`.
-
-To start from scratch, create `demo/source` alongside the `zipady` checkout.
-Save this file as `demo/dub.json`.
+To try it in a new project, create a `demo/source` directory. Save the
+[sample archive](https://raw.githubusercontent.com/jmh530/zipady/v0.1.0/testdata/mixed.zip)
+as `demo/mixed.zip` and the following file as `demo/dub.json`.
 
 ```json
 {
     "name": "demo",
-    "dependencies": { "zipady": { "path": "../zipady" } }
+    "dependencies": { "zipady": "~>0.1.0" }
 }
 ```
 
-Save the following program as `demo/source/app.d`. It reads the same
-entry into a D array and prints the byte values.
+Save this program as `demo/source/app.d`. It reads the entry named
+`forced` into a D array and prints the byte values.
 
 ```d
 import zipady;
@@ -59,11 +49,10 @@ void main(string[] args) @safe
 }
 ```
 
-Run the program from `demo`. If your checkout has a different directory
-name, change `../zipady` in both the manifest and the command.
+Run the program from `demo`. DUB downloads Zipady on the first build.
 
 ```sh
-dub run --skip-registry=all -- ../zipady/testdata/mixed.zip
+dub run -- mixed.zip
 ```
 
 The program prints `[97, 98, 99]`, the byte values for `abc`.
@@ -118,6 +107,19 @@ one thread. The [reader guide](docs/api.md) covers the following tasks.
 | Set memory and expansion limits | [ZipOptions](docs/api.md#resource-limits) |
 
 ## Developing Zipady
+
+To try the development version, clone the repository and run the
+[streaming example](examples/source/app.d) on the bundled archive.
+
+```sh
+git clone https://github.com/jmh530/zipady.git
+cd zipady/examples
+dub run --skip-registry=all -- ../testdata/mixed.zip forced
+```
+
+The example prints `Verified 3 bytes`. To use this checkout in the demo,
+put `demo` and `zipady` side by side and replace `"zipady": "~>0.1.0"`
+with `"zipady": { "path": "../zipady" }` in `demo/dub.json`.
 
 Run `dub test --skip-registry=all` from the repository root for the
 offline tests. We tested DMD 2.114.0 and LDC 1.43.0 on 64-bit Linux
