@@ -81,7 +81,7 @@ final class ZipArchive
     @property bool closed() const nothrow @nogc { return file.closed; }
     /// Cumulative bytes returned by positioned reads, including overlap.
     @property ulong bytesRead() const nothrow @nogc { return file.bytesRead; }
-    /// Original archive comment bytes.
+    /// Original archive comment bytes, or null if empty. Available after close().
     @property immutable(ubyte)[] comment() const nothrow @nogc { return note; }
 
     private void ensureOpen() const

@@ -191,7 +191,9 @@ package ZipEntry[] indexDirectory(Source file, ZipOptions options, out Bytes com
     auto d = directory(file, options);
     check(d.count <= options.maxEntries && d.size <= options.maxDirectoryBytes,
         "Directory limit exceeded", ZipStatus.limit);
-    comment = d.comment;
+    // The archive exposes this even after close. Keep only the comment,
+    // without pinning the entire end-record search window through a slice.
+    comment = d.comment.length ? d.comment.idup : null;
     auto cd = file.fetch(d.start, d.size);
     auto entries = new ZipEntry[d.count];
     foreach (i, ref e; entries)

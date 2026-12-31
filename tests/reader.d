@@ -264,6 +264,8 @@ unittest
     import core.memory : GC;
     auto a = openZip(fixture("refill"));
     scope(exit) a.close();
+    // Even an empty slice into the search window would keep it alive.
+    assert(a.comment is null);
     auto e = a.entryAt(0);
     auto bytes = cast(ubyte[]) read(fixture("refill"));
     auto start = a.local(e).payloadOffset;
@@ -370,6 +372,14 @@ unittest
         auto a = openZip(fixture(label));
         scope(exit) a.close();
         assert(!a.length);
+        a.close();
+        if (label == "empty")
+            assert(a.comment is null);
+        else
+        {
+            assert(a.comment.length == ushort.max);
+            foreach (b; a.comment) assert(b == 'x');
+        }
     }
 }
 

@@ -40,7 +40,7 @@ Names accept `const(char)[]` or `const(ubyte)[]` and compare byte for byte. No t
 
 | Source | Available information |
 | --- | --- |
-| `archive.comment` | Original archive comment bytes |
+| `archive.comment` | Original archive comment bytes, or `null` if empty. Stored separately from the end-record search buffer. |
 | `entry.index`, `rawName`, `name`, `comment` | Central position and original bytes. The string view `name` can contain invalid UTF-8. |
 | `entry.method`, `crc32`, `compressedSize`, `uncompressedSize`, `localOffset` | Method number, expected CRC and resolved 64-bit sizes and local header offset |
 | `entry.versionMadeBy`, `internalAttributes`, `externalAttributes` | Raw creator and attribute fields |
