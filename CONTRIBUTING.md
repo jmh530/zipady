@@ -11,8 +11,8 @@ dub test --compiler=dmd --skip-registry=all
 cd examples
 dub test --compiler=dmd --skip-registry=all
 dub test --compiler=dmd --skip-registry=all --combined
-dub run --compiler=dmd --skip-registry=all -- ../testdata/zip64-descriptors.zip data
-dub run --compiler=dmd --skip-registry=all -- ../testdata/refill.zip x --buffers
+dub run --compiler=dmd --build=release --skip-registry=all -- ../testdata/zip64-descriptors.zip data
+dub run --compiler=dmd --build=release --skip-registry=all -- ../testdata/refill.zip x --buffers
 cd ..
 ```
 

@@ -428,6 +428,44 @@ unittest
     ratio.openCompressed(ratio.entryAt(0)).close();
 }
 
+@safe unittest
+{
+    // A zero byte limit allows empty output. The expansion limit still
+    // applies when the caller supplies the destination.
+    auto zero = ZipOptions(maxAllocation: 0, maxExpandedBytes: 0);
+    auto mixed = openZip(fixture("mixed"), zero);
+    scope(exit) mixed.close();
+    foreach (name; ["empty", "zero"])
+    {
+        auto entry = mixed.requireOne(name);
+        assert(mixed.readAll(entry).length == 0);
+        assert(mixed.readAllInto(entry, null) == 0);
+    }
+    auto data = mixed.requireOne("forced");
+    ubyte[3] dst = 42;
+    expect(ZipStatus.limit, { mixed.readAllInto(data, dst[]); });
+    assert(dst[] == [42, 42, 42]);
+    mixed.openCompressed(data).close();
+
+    // Only a zero ratio disables its check. Use the actual wire size so
+    // the boundary stays valid across fixture compression builds.
+    auto options = ZipOptions(maxExpandedBytes: 8192, maxExpansionRatio: 0);
+    auto unlimited = openZip(fixture("ratio"), options);
+    scope(exit) unlimited.close();
+    auto entry = unlimited.entryAt(0);
+    assert(unlimited.readAll(entry).length == 8192);
+    auto minimum = (8192 + entry.compressedSize - 1) / entry.compressedSize;
+    assert(minimum > 1);
+    options.maxExpansionRatio = minimum;
+    auto exact = openZip(fixture("ratio"), options);
+    scope(exit) exact.close();
+    assert(exact.readAll(exact.entryAt(0)).length == 8192);
+    options.maxExpansionRatio = minimum - 1;
+    auto below = openZip(fixture("ratio"), options);
+    scope(exit) below.close();
+    expect(ZipStatus.limit, { below.openEntry(below.entryAt(0)); });
+}
+
 unittest
 {
     import std.file : read, write, remove, tempDir;

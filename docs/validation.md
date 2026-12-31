@@ -27,17 +27,32 @@ DUB 1.42.0 on both hosts. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8. Pyt
 From the checkout, run the following once per platform. Put the desired compilers on PATH. If Windows LDC reports an unrecognized file extension while building a DUB test runner, try a writable DUB cache path without spaces. The Windows consumer tests used a cache under the short form of `$env:TEMP`.
 
 ```sh
+dub build --compiler=dmd --build=release --skip-registry=all
+dub build --compiler=ldc2 --build=release --skip-registry=all
 dub test --compiler=dmd --skip-registry=all
 dub test --compiler=ldc2 --skip-registry=all
 cd examples
+dub test --compiler=dmd --skip-registry=all
+dub test --compiler=ldc2 --skip-registry=all
 dub test --compiler=dmd --skip-registry=all --combined
 dub test --compiler=ldc2 --skip-registry=all --combined
-dub run --compiler=dmd --skip-registry=all -- ../testdata/refill.zip x --buffers
-dub run --compiler=ldc2 --skip-registry=all -- ../testdata/refill.zip x --buffers
+dub run --compiler=dmd --build=release --skip-registry=all -- ../testdata/zip64-descriptors.zip data
+dub run --compiler=ldc2 --build=release --skip-registry=all -- ../testdata/zip64-descriptors.zip data
+dub run --compiler=dmd --build=release --skip-registry=all -- ../testdata/refill.zip x --buffers
+dub run --compiler=ldc2 --build=release --skip-registry=all -- ../testdata/refill.zip x --buffers
 cd ..
 ```
 
-Both consumers reported 140,045 compressed bytes and 140,000 verified bytes. The explicit DUB import path avoids a Windows LDC response-file quoting problem with a trailing backslash inside a path containing spaces.
+The streaming example verified three bytes. The buffer example reported 140,045 compressed bytes and 140,000 verified bytes. The explicit DUB import path avoids a Windows LDC response-file quoting problem with a trailing backslash inside a path containing spaces.
+
+The local release check used fresh source copies and DUB caches on Windows and WSL. Both compilers built the library and ran the README quick start. Separate and combined release builds of the consumer also rejected the following cases. To repeat, build from `examples` with `dub build --compiler=ldc2 --build=release --skip-registry=all --force`, then repeat with `--combined` and with DMD. Run `zipio-consumer` from that directory with each argument pair below. Each process should exit unsuccessfully without reporting verified output.
+
+| Consumer arguments | Expected failure |
+| --- | --- |
+| `../testdata/late.zip x` | CRC mismatch after the last output byte |
+| `../testdata/truncated.zip x` | Incomplete DEFLATE stream |
+| `../testdata/mixed.zip x` | Duplicate name |
+| `../testdata/bad-width.zip x` | Inconsistent descriptor width |
 
 The root DUB `unittest` configuration includes the [offline reader tests](../tests/reader.d) and their [small fixtures](../testdata). The library configuration excludes this module. Both consumer builds test an empty archive and [a DEFLATE member produced by Phobos](../examples/source/api_test.d). They exercise the public import, const lookups, caller buffers, snapshot identity and cursor lifetime without relying on the working directory or the library fixtures.
 

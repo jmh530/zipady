@@ -50,11 +50,11 @@ jobs:
         run: |
           dub test --compiler="$DC" --skip-registry=all
           dub test --compiler="$DC" --skip-registry=all --combined
-      - name: Verify streaming and caller buffers
+      - name: Verify streaming and caller buffers in release mode
         working-directory: examples
         run: |
-          dub run --compiler="$DC" --skip-registry=all -- ../testdata/zip64-descriptors.zip data
-          dub run --compiler="$DC" --skip-registry=all -- ../testdata/refill.zip x --buffers
+          dub run --compiler="$DC" --build=release --skip-registry=all -- ../testdata/zip64-descriptors.zip data
+          dub run --compiler="$DC" --build=release --skip-registry=all -- ../testdata/refill.zip x --buffers
 
       - name: Check the macOS memory measurement on a small archive
         if: inputs.macos

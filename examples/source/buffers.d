@@ -29,7 +29,8 @@ void inspectBuffers(ZipArchive archive, const ZipEntry entry) @safe
     ulong wireSize, outputSize;
     enforce(countBytes(raw, scratch[], wireSize) == ZipStatus.ok);
     enforce(countBytes(decoded, scratch[], outputSize) == ZipStatus.ok);
-    enforce(decoded.verified);
+    enforce(wireSize == entry.compressedSize);
+    enforce(decoded.verified && outputSize == entry.uncompressedSize);
     writeln(wireSize, " compressed bytes, ", outputSize, " verified decoded bytes");
 }
 

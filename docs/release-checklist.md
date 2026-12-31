@@ -11,7 +11,7 @@ Use a fresh copy of this checklist for each candidate. Keep run links, logs and 
 
 ## Test the recorded commit
 
-- [ ] Confirm [Reader CI](../.github/workflows/ci.yml) passed on Linux and Windows with DMD and LDC. Check each run's commit SHA. The jobs cover the reader, separate and combined consumer builds, and both streaming examples. The [offline commands](../CONTRIBUTING.md#run-the-offline-tests) reproduce those checks locally.
+- [ ] Confirm [Reader CI](../.github/workflows/ci.yml) passed on Linux and Windows with DMD and LDC. Check each run's commit SHA. The jobs cover the reader, separate and combined consumer tests, and both streaming examples in release mode. The [offline commands](../CONTRIBUTING.md#run-the-offline-tests) reproduce those checks locally.
 - [ ] **Run macOS manually before release.** In Actions, select [macOS reader tests](../.github/workflows/macos.yml) → **Run workflow** and choose the candidate branch. Confirm the run used the recorded SHA and passed on Apple silicon with LDC. Allow time for the runner queue. Cross-compilation alone leaves native linking and execution unchecked.
 
 If the candidate changes, record the new SHA and check the runs again, including a fresh manual macOS run.

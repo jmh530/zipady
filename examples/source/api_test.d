@@ -40,10 +40,12 @@ private const(ZipEntry) selectMember(const ZipArchive archive) @safe
 
 private void checkReader(string path) @safe
 {
-    ZipOptions options;
-    options.maxExpandedBytes = 3;
+    auto options = ZipOptions(maxAllocation: 3, maxExpandedBytes: 3);
     ZipArchive archive = openZip(path, options);
     scope(exit) archive.close();
+    // The archive owns a copy of the limits, including both exact boundaries.
+    options.maxAllocation = 0;
+    options.maxExpandedBytes = 0;
     const member = selectMember(archive);
     ZipEntry[] matches = archive.findAll(member.rawName);
     assert(matches[0] is member);

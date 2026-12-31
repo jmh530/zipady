@@ -72,7 +72,7 @@ Read errors are sticky until close. Check the status before using the count. The
 
 ## Resource policy
 
-Pass a `ZipOptions` value as the second argument of `openZip`. Limits are inclusive.
+Pass a `ZipOptions` value as the second argument of `openZip`. The archive copies the options. Limits are inclusive.
 
 | Field | Default | Applies to |
 | --- | ---: | --- |
@@ -81,6 +81,16 @@ Pass a `ZipOptions` value as the second argument of `openZip`. Limits are inclus
 | `maxAllocation` | 256 MiB | Output allocated by `readAll` |
 | `maxExpandedBytes` | 1 GiB | Decoded bytes per member |
 | `maxExpansionRatio` | 10,000 | Decoded / compressed size per member. Zero disables this check |
+
+For example, allow streaming up to 128 MiB per member and limit `readAll` to 8 MiB. Other fields keep their defaults.
+
+```d
+auto options = ZipOptions(maxAllocation: 8UL << 20, maxExpandedBytes: 128UL << 20);
+auto archive = openZip(path, options);
+scope(exit) archive.close();
+```
+
+Only `maxExpansionRatio` treats zero as disabled. Set `maxAllocation` to zero to require caller storage or streaming for nonempty members. Both still enforce the expansion limits.
 
 The index retains the directory bytes and entry metadata, plus a name index. Opening reads at most 65,557 tail bytes, checks candidate end records and reads the bounded directory. Checking ZIP64 locators or competing directory spans can require additional positioned reads. Small files may fit entirely in the tail. The reader bounds selected records by the next physical member or the directory. Each DEFLATE cursor has a 64 KiB input buffer and a stable native stream. Exact input consumption, DEFLATE end, output length and CRC-32 are checked even for empty output and zero CRC. No decoded byte beyond the declared size is delivered.
 
