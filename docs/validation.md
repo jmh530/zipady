@@ -11,6 +11,7 @@ specifically to exercise errors and size limits. The original set of
 [Run the tests](#environment-and-results) · [ZIP compatibility](#producer-compatibility) ·
 [GitHub Actions](#github-actions) · [ZIP64 boundaries](#opt-in-boundary-checks) ·
 [Compare with `std.zip`](#selective-io-and-memory) · [Directory size](#directory-scalability) ·
+[Repeated lookups](lookups.md) ·
 [Reader decisions](#reader-decisions) · [Limitations](#remaining-limits-and-risks)
 
 ## Environment and results
@@ -452,8 +453,8 @@ medians for six alternating pairs after one warmup pair.
 
 The largest improvement came with long shared prefixes. Both builds
 peaked near 79 MiB for the shuffled 512-byte names. The timings include
-index construction and one lookup. They do not measure repeated lookups
-or directories with many duplicate names.
+index construction and one lookup. The [repeated lookup benchmark](lookups.md)
+measures an already open archive, including cases with duplicate names.
 
 ### Retaining a closed archive
 

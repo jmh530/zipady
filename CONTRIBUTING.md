@@ -83,7 +83,8 @@ Explain how to reproduce the behavior. Include the OS, compiler and
 checks you ran. For a format change, identify the tool that wrote the
 ZIP if known and cite the relevant section of the
 [APPNOTE](docs/validation.md#reader-decisions). For performance changes,
-compare the same work using the [measurement procedure](docs/validation.md#selective-io-and-memory).
+compare the same work using the [I/O and memory benchmarks](docs/validation.md#selective-io-and-memory)
+or the [repeated lookup benchmark](docs/lookups.md#run-the-benchmark).
 
 Update the public Ddoc, [API reference](docs/api.md),
 [examples](README.md#read-one-member) and [changelog](CHANGELOG.md)
