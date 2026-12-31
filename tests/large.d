@@ -1,7 +1,7 @@
 /// Independent opt-in checks. See docs/validation.md for generation and build.
 module large;
 
-import zipio;
+import zipady;
 import std.conv : to;
 import std.exception : enforce;
 import std.path : buildPath;

@@ -7,7 +7,7 @@
 *.a
 *.pdb
 *.exe
-/zipio-test-*
-/examples/zipio-consumer
-/examples/zipio-consumer-test-*
+/zipady-test-*
+/examples/zipady-consumer
+/examples/zipady-consumer-test-*
 /build/

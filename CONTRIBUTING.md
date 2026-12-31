@@ -1,6 +1,6 @@
-# Contributing to zipio
+# Contributing to Zipady
 
-The [0.1.0 roadmap](ROADMAP.md) covers the file-backed reader. Keep the library usable through `import zipio` with Phobos and no third-party DUB dependencies. The project uses the [Boost Software License 1.0](LICENSE).
+The [0.1.0 roadmap](ROADMAP.md) covers the file-backed reader. Keep the library usable through `import zipady` with Phobos and no third-party DUB dependencies. The project uses the [Boost Software License 1.0](LICENSE).
 
 ## Run the offline tests
 

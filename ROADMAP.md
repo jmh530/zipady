@@ -1,6 +1,6 @@
 # Roadmap to 0.1.0
 
-The first release focuses on reading selected members of local ZIP and ZIP64 files. The [changelog](CHANGELOG.md) describes the implemented reader. The package name remains provisional.
+Zipady's first release focuses on reading selected members of local ZIP and ZIP64 files. The [changelog](CHANGELOG.md) describes the implemented reader.
 
 ## Before release
 

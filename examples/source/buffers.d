@@ -2,7 +2,7 @@
 /// allocation inside the loop. CRC and length checking belong to EntryCursor.
 module buffers;
 
-import zipio;
+import zipady;
 import std.exception : enforce;
 import std.stdio : writeln;
 

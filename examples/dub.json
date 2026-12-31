@@ -1,6 +1,6 @@
 {
-    "name": "zipio-consumer",
+    "name": "zipady-consumer",
     "targetType": "executable",
     "license": "BSL-1.0",
-    "dependencies": { "zipio": { "path": ".." } }
+    "dependencies": { "zipady": { "path": ".." } }
 }

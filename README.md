@@ -1,19 +1,19 @@
-# zipio 0.1
+# Zipady 0.1
 
-Read selected ZIP and ZIP64 members from a local file in D. The name is provisional. This is a local DUB library for 64-bit Windows, Linux and macOS, licensed under [BSL-1.0](LICENSE). It uses Phobos and the OS file APIs. There are no third-party DUB dependencies.
+Zipady reads selected ZIP and ZIP64 members from a local file in D. It targets 64-bit Windows, Linux and macOS and uses Phobos and the OS file APIs. The library is licensed under [BSL-1.0](LICENSE) and has no third-party DUB dependencies.
 
 See the [0.1 API reference](docs/api.md) for entry selection, buffer ownership, verification and error statuses.
 
 ## Read one member
 
-Add a local path dependency to your project's `dub.json`, adjusting the path to this checkout.
+Add a local path dependency to your project's `dub.json`. Keep the package name `zipady` and adjust `path` to the checkout directory, which can have any name.
 
 ```json
-"dependencies": { "zipio": { "path": "../zipio" } }
+"dependencies": { "zipady": { "path": "../zipady" } }
 ```
 
 ```d
-import zipio;
+import zipady;
 import std.stdio : writeln;
 
 void main() @safe

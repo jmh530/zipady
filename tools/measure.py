@@ -19,7 +19,7 @@ binary = args.binary.resolve()
 
 
 def compare(path, columns, expected, *lookup):
-    results = {"zipio": [], "phobos": []}
+    results = {"zipady": [], "phobos": []}
     for trial in range(args.runs + 1):
         for kind in (reversed(results) if trial % 2 else results):
             line = subprocess.check_output([binary, kind, path, *lookup], text=True)

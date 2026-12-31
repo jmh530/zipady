@@ -1,5 +1,5 @@
 /// Public metadata and resource policy.
-module zipio.types;
+module zipady.types;
 
 @safe:
 

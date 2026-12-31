@@ -3,7 +3,7 @@ module api_test;
 
 version (unittest):
 
-import zipio;
+import zipady;
 
 // Keep file creation outside the @safe consumer. Phobos supplies an
 // independent archive without relying on the library's test directory.

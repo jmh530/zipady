@@ -1,8 +1,8 @@
 /// APPNOTE 6.3.10 sections 4.3, 4.4 and 4.5.3.
-module zipio.format;
+module zipady.format;
 
-import zipio.file;
-import zipio.types;
+import zipady.file;
+import zipady.types;
 import std.algorithm : min, sort;
 import std.bitmanip : littleEndianToNative;
 

@@ -1,6 +1,6 @@
-# zipio 0.1 reader API
+# Zipady 0.1 reader API
 
-Use `import zipio;` for all the types and functions below. The reader targets 64-bit processes. Use one thread per open archive and keep its file unchanged until close.
+Use `import zipady;` for all the types and functions below. The reader targets 64-bit processes. Use one thread per open archive and keep its file unchanged until close.
 
 ## Select a member
 
@@ -9,7 +9,7 @@ Use `import zipio;` for all the types and functions below. The reader targets 64
 The index can be queried through a `const ZipArchive` reference. Such queries return read-only entry references. Use a mutable archive to read or close the file. All member operations accept a `const ZipEntry`.
 
 ```d
-import zipio;
+import zipady;
 
 const(ZipEntry) select(const ZipArchive index, string name) @safe
 {

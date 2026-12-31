@@ -12,8 +12,8 @@ the raw payload without verifying the content.
 Close cursors and then the archive. Closing a cursor early skips unread
 data and any pending checks. Keep the file unchanged while open.
 +/
-module zipio;
+module zipady;
 
-public import zipio.reader;
-public import zipio.types;
-public import zipio.cursor;
+public import zipady.reader;
+public import zipady.types;
+public import zipady.cursor;

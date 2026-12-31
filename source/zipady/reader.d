@@ -1,10 +1,10 @@
 /// Opening, exact name lookup and materialization.
-module zipio.reader;
+module zipady.reader;
 
-import zipio.types;
-import zipio.file;
-import zipio.format;
-import zipio.cursor;
+import zipady.types;
+import zipady.file;
+import zipady.format;
+import zipady.cursor;
 import std.algorithm : cmp, sort;
 
 @safe:

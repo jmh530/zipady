@@ -1,8 +1,8 @@
 /// Independent, single-threaded cursors. Copies of a class reference share position.
-module zipio.cursor;
+module zipady.cursor;
 
-import zipio.file;
-import zipio.types;
+import zipady.file;
+import zipady.types;
 import std.algorithm.comparison : min;
 import std.bitmanip : littleEndianToNative;
 import std.digest.crc : CRC32;

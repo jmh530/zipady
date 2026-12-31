@@ -1,4 +1,4 @@
-# zipio 0.1 validation
+# Zipady 0.1 validation
 
 Local checks on 2026-12-30. The initial directory was empty, without Git metadata, a project, a handoff or the context archive. The 17 pinned cases, design report and fixture CSV were unavailable. No pinned result is claimed. The offline corpus here is independent.
 
@@ -45,7 +45,7 @@ cd ..
 
 The streaming example verified three bytes. The buffer example reported 140,045 compressed bytes and 140,000 verified bytes. The explicit DUB import path avoids a Windows LDC response-file quoting problem with a trailing backslash inside a path containing spaces.
 
-The local release check used fresh source copies and DUB caches on Windows and WSL. Both compilers built the library and ran the README quick start. Separate and combined release builds of the consumer also rejected the following cases. To repeat, build from `examples` with `dub build --compiler=ldc2 --build=release --skip-registry=all --force`, then repeat with `--combined` and with DMD. Run `zipio-consumer` from that directory with each argument pair below. Each process should exit unsuccessfully without reporting verified output.
+The local release check used fresh source copies and DUB caches on Windows and WSL. Both compilers built the library and ran the README quick start. Separate and combined release builds of the consumer also rejected the following cases. To repeat, build from `examples` with `dub build --compiler=ldc2 --build=release --skip-registry=all --force`, then repeat with `--combined` and with DMD. Run `zipady-consumer` from that directory with each argument pair below. Each process should exit unsuccessfully without reporting verified output.
 
 | Consumer arguments | Expected failure |
 | --- | --- |
@@ -63,8 +63,8 @@ For a separate compatibility check, Windows bsdtar 3.8.9 created archives from a
 The macOS compile checks used Windows LDC. Create `build` first. Repeat with `-mtriple=x86_64-apple-macosx13.0` for the Intel target.
 
 ```powershell
-ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipio' '-c' '-singleobj' 'examples/source/app.d' 'examples/source/buffers.d' '-of=build\arm64.o'
-ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipio' '-c' '-singleobj' '-O3' '-release' 'tools/measure.d' '-of=build\measure-arm64.o'
+ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipady' '-c' '-singleobj' 'examples/source/app.d' 'examples/source/buffers.d' '-of=build\arm64.o'
+ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipady' '-c' '-singleobj' '-O3' '-release' 'tools/measure.d' '-of=build\measure-arm64.o'
 ```
 
 ## Producer compatibility
@@ -122,18 +122,18 @@ Local preflight passed with actionlint 1.7.9. The shared Bash commands passed wi
 
 ```sh
 python tools/fixtures.py --large build/large
-ldc2 -O3 -Isource -i=zipio tests/large.d -of=build/check-linux
+ldc2 -O3 -Isource -i=zipady tests/large.d -of=build/check-linux
 build/check-linux build/large
-dmd -O -Isource -i=zipio tests/large.d -ofbuild/check-dmd-linux
+dmd -O -Isource -i=zipady tests/large.d -ofbuild/check-dmd-linux
 build/check-dmd-linux build/large
 ```
 
 On Windows use these compile and run commands after generation. The Windows generator marks the offset file sparse. On other systems use a filesystem supporting sparse holes. The offset fixture has a logical size above 4 GiB. The expansion test processes over 4 GiB of data and can take time.
 
 ```powershell
-ldc2 '-O3' '-Isource' '-i=zipio' 'tests/large.d' '-of=build\large-check.exe'
+ldc2 '-O3' '-Isource' '-i=zipady' 'tests/large.d' '-of=build\large-check.exe'
 ./build/large-check.exe build/large
-dmd '-O' '-Isource' '-i=zipio' 'tests/large.d' '-ofbuild\large-dmd.exe'
+dmd '-O' '-Isource' '-i=zipady' 'tests/large.d' '-ofbuild\large-dmd.exe'
 ./build/large-dmd.exe build/large
 ```
 
@@ -152,44 +152,44 @@ The large job raises the per-entry expansion cap to exactly the expected output 
 Create `build` first if skipping large tests. The driver now keeps one input at a time in a temporary directory beside the executable. Allow 257 MiB for the largest input and enough memory for a whole-file read.
 
 ```sh
-ldc2 -O3 -release -Isource -i=zipio tools/measure.d -of=build/measure-linux
+ldc2 -O3 -release -Isource -i=zipady tools/measure.d -of=build/measure-linux
 python3 tools/measure.py build/measure-linux
 ```
 
 ```powershell
-ldc2 '-O3' '-release' '-Isource' '-i=zipio' 'tools/measure.d' '-of=build\measure.exe'
+ldc2 '-O3' '-release' '-Isource' '-i=zipady' 'tools/measure.d' '-of=build\measure.exe'
 python tools/measure.py build/measure.exe
 ```
 
 On macOS, run the same comparison with the following commands. The benchmark reads the peak resident size in bytes from `getrusage`. Apple's [resource header](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/resource.h) places `ru_maxrss` in the first slot of the POSIX `ru_opaque` array, which is the layout exposed by LDC 1.43.0. Only cross-compilation has been checked locally.
 
 ```sh
-ldc2 -O3 -release -Isource -i=zipio tools/measure.d -of=build/measure-macos
+ldc2 -O3 -release -Isource -i=zipady tools/measure.d -of=build/measure-macos
 python3 tools/measure.py build/measure-macos
 ```
 
-[The generator](../tools/measure.py) holds two names and the selected 256 KiB pseudo-random DEFLATE member constant. It grows a separate stored member. [The executable](../tools/measure.d) times open, index, name lookup, full selected output and CRC verification. The Phobos branch uses `std.file.read`, `std.zip.ZipArchive`, `expand` and an explicit length and CRC32 check against the saved central values. The zipio branch uses `readAll`. Each run also checks selected length and CRC against Python. This compares the same successful work on valid unique names. It does not establish equivalent handling of malformed input.
+[The generator](../tools/measure.py) holds two names and the selected 256 KiB pseudo-random DEFLATE member constant. It grows a separate stored member. [The executable](../tools/measure.d) times open, index, name lookup, full selected output and CRC verification. The Phobos branch uses `std.file.read`, `std.zip.ZipArchive`, `expand` and an explicit length and CRC32 check against the saved central values. The Zipady branch uses `readAll`. Each run also checks selected length and CRC against Python. This compares the same successful work on valid unique names. It does not establish equivalent handling of malformed input.
 
 Each sample runs in a new process. One warmup pair is discarded, then five pairs alternate order. Values are column medians. Read counts are logical bytes delivered to the reader, including any rereads. They do not measure device traffic. Peak memory is the process peak working set from Windows or Linux `VmHWM`, including runtime overhead. Timing excludes process startup and fixture generation. The measurements in the table used a Windows-mounted filesystem under WSL. The OS cache was not flushed. Compare readers within a platform. The two Python compression builds produced selected streams differing by three bytes.
 
 | Platform | Other MiB | Reader | Bytes read | Peak bytes | Time µs |
 | --- | ---: | --- | ---: | ---: | ---: |
-| Windows | 1 | zipio | 327,927 | 5,754,880 | 424 |
+| Windows | 1 | Zipady | 327,927 | 5,754,880 | 424 |
 | Windows | 1 | std.zip | 1,311,003 | 6,852,608 | 799 |
-| Windows | 32 | zipio | 327,927 | 5,754,880 | 425 |
+| Windows | 32 | Zipady | 327,927 | 5,754,880 | 425 |
 | Windows | 32 | std.zip | 33,816,859 | 39,407,616 | 12,098 |
-| Windows | 256 | zipio | 327,927 | 5,750,784 | 446 |
+| Windows | 256 | Zipady | 327,927 | 5,750,784 | 446 |
 | Windows | 256 | std.zip | 268,697,883 | 274,640,896 | 88,227 |
-| WSL | 1 | zipio | 327,924 | 3,493,888 | 4,048 |
+| WSL | 1 | Zipady | 327,924 | 3,493,888 | 4,048 |
 | WSL | 1 | std.zip | 1,311,000 | 4,743,168 | 6,259 |
-| WSL | 32 | zipio | 327,924 | 3,457,024 | 3,597 |
+| WSL | 32 | Zipady | 327,924 | 3,457,024 | 3,597 |
 | WSL | 32 | std.zip | 33,816,856 | 37,298,176 | 112,696 |
-| WSL | 256 | zipio | 327,924 | 3,465,216 | 4,011 |
+| WSL | 256 | Zipady | 327,924 | 3,465,216 | 4,011 |
 | WSL | 256 | std.zip | 268,697,880 | 272,531,456 | 890,276 |
 
-For this fixed directory and member, zipio read a constant amount as unrelated payload grew. Index memory still grows with directory size and entry count. These timings are workload-specific.
+For this fixed directory and member, Zipady read a constant amount as unrelated payload grew. Index memory still grows with directory size and entry count. These timings are workload-specific.
 
-After the reader fixes through `89fcc2f`, a repeat with the same commands reproduced the logical byte counts in every row. At 256 MiB of unrelated data, Windows reported 5,763,072 peak bytes for zipio and 274,661,376 for std.zip. The WSL rerun used native Linux storage and reported 3,551,232 and 272,674,816 peak bytes respectively.
+After the reader fixes through `89fcc2f`, a repeat with the same commands reproduced the logical byte counts in every row. At 256 MiB of unrelated data, Windows reported 5,763,072 peak bytes for Zipady and 274,661,376 for std.zip. The WSL rerun used native Linux storage and reported 3,551,232 and 272,674,816 peak bytes respectively.
 
 ## Directory scalability
 
@@ -207,7 +207,7 @@ The directory benchmark uses empty Store members with unique ASCII names. It fir
 
 Both readers open the file, build their index, return the count and look up the last entry by name. The driver checks the count and central ordinal on every run. No payload is expanded. The table reports median process peak memory and elapsed time from five pairs after one warmup, using the cached name hashes, LDC 1.43.0 and native storage on each host.
 
-| Platform | Entries | Name bytes | zipio MiB | std.zip MiB | zipio ms | std.zip ms |
+| Platform | Entries | Name bytes | Zipady MiB | std.zip MiB | Zipady ms | std.zip ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Windows | 1,000 | 16 | 5.39 | 5.41 | 0.359 | 0.623 |
 | Windows | 10,000 | 16 | 8.18 | 9.60 | 3.070 | 4.963 |
@@ -220,9 +220,9 @@ Both readers open the file, build their index, return the count and look up the 
 | WSL | 100,000 | 128 | 40.23 | 61.97 | 50.702 | 73.378 |
 | WSL | 100,000 | 512 | 76.97 | 135.38 | 83.785 | 106.710 |
 
-At 100,000 entries, zipio used less peak memory and opened faster than std.zip at each measured name length. With 512-byte names, zipio read 55,865,633 logical bytes and std.zip read the full 110,000,098 bytes. At 1,000 entries the directory fits in the tail search. Reading the directory again brought zipio to 127,557 logical bytes for a 108,022-byte file.
+At 100,000 entries, Zipady used less peak memory and opened faster than std.zip at each measured name length. With 512-byte names, Zipady read 55,865,633 logical bytes and std.zip read the full 110,000,098 bytes. At 1,000 entries the directory fits in the tail search. Reading the directory again brought Zipady to 127,557 logical bytes for a 108,022-byte file.
 
-The 55,800,000-byte directory fits the default 64 MiB directory limit, while the whole zipio process peaked above 76 MiB on both hosts. Set both `maxDirectoryBytes` and `maxEntries` when budgeting for metadata. These timings include index construction and cannot predict the cost of a second lookup on an open archive.
+The 55,800,000-byte directory fits the default 64 MiB directory limit, while the whole Zipady process peaked above 76 MiB on both hosts. Set both `maxDirectoryBytes` and `maxEntries` when budgeting for metadata. These timings include index construction and cannot predict the cost of a second lookup on an open archive.
 
 ### Name index profile
 

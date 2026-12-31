@@ -1,10 +1,10 @@
-# zipio 0.1.0 release checklist
+# Zipady 0.1.0 release checklist
 
 Use a fresh copy of this checklist for each candidate. Keep run links, logs and results alongside the candidate SHA so recording a result does not change the commit under test. The [validation report](validation.md) records earlier work.
 
 ## Prepare the candidate
 
-- [ ] Confirm the intended package name with the maintainer. Check the [library manifest](../dub.json), [consumer dependency](../examples/dub.json), package import and [README](../README.md) agree. The current name is provisional.
+- [ ] Check that the [library manifest](../dub.json), [consumer dependency](../examples/dub.json), package import and [README](../README.md) all use `zipady`.
 - [ ] Check that the [license](../LICENSE) and both DUB manifests specify BSL-1.0. Check that the library has no third-party DUB dependencies and excludes the test modules.
 - [ ] Review the [changelog](../CHANGELOG.md) for 0.1.0 and the [API reference](api.md) against the code. Check defaults, duplicate lookup behavior, cursor lifetime, late failures and the distinction between raw and verified output.
 - [ ] Finish any release edits before recording the candidate. Confirm `git status --short` is empty and save the full output of `git rev-parse HEAD`.

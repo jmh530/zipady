@@ -11,6 +11,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 PRODUCERS = ("7zip", "infozip", "bsdtar", "python", "dotnet", "phobos", "go", "java")
+# Keep the original six-byte pattern so the producer inputs stay identical.
 FILES = {"folder/": b"", "empty": b"", "data.txt": b"zipio\n" * 1024,
          "caf\u00e9.txt": b"utf-8", "binary": bytes([0, 128, 255])}
 

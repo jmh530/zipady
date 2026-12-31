@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-The first planned release is 0.1.0. The package name `zipio` is provisional.
+The first planned release is Zipady 0.1.0. Use `zipady` for the DUB dependency and `import zipady;` in D code.
 
 ### Added
 

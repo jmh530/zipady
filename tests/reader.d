@@ -3,7 +3,7 @@ module reader_tests;
 
 version (unittest):
 
-import zipio;
+import zipady;
 import std.exception : assertThrown;
 
 private string fixture(string label) @safe { return "testdata/" ~ label ~ ".zip"; }
@@ -23,6 +23,7 @@ unittest
         scope(exit) a.close();
         auto accent = label == "bsdtar" ? "caf\x82.txt" : "caf\u00e9.txt";
         string[5] names = ["folder/", "empty", "data.txt", accent, "binary"];
+        // Preserve the original producer payload across package renames.
         string[5] content = ["", "", "zipio\n".replicate(1024), "utf-8", "\x00\x80\xff"];
         assert(a.length == names.length, label);
         foreach (i, name; names)

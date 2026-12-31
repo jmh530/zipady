@@ -1,7 +1,7 @@
 /// External consumer using the package import only.
 module app;
 
-import zipio;
+import zipady;
 import buffers : inspectBuffers;
 import std.exception : enforce;
 import std.stdio : writeln;
@@ -9,7 +9,7 @@ import std.stdio : writeln;
 void main(string[] args) @safe
 {
     enforce(args.length == 2 || args.length == 3 ||
-        (args.length == 4 && args[3] == "--buffers"), "zipio-consumer FILE [NAME [--buffers]]");
+        (args.length == 4 && args[3] == "--buffers"), "zipady-consumer FILE [NAME [--buffers]]");
     auto archive = openZip(args[1]);
     scope(exit) archive.close();
 

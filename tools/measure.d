@@ -1,7 +1,7 @@
 /// One process per sample. Compare either verified output or directory lookup.
 module measure;
 
-import zipio;
+import zipady;
 import std.zip : PhobosZip = ZipArchive;
 import std.file : read;
 import std.bitmanip : littleEndianToNative;
@@ -65,14 +65,14 @@ else
 
 void main(string[] args)
 {
-    enforce(args.length == 3 || args.length == 4, "measure zipio|phobos ARCHIVE [LOOKUP_KEY]");
+    enforce(args.length == 3 || args.length == 4, "measure zipady|phobos ARCHIVE [LOOKUP_KEY]");
     if (args.length == 4)
         return measureDirectory(args[1], args[2], args[3]);
     ulong bytes;
     ubyte[] output;
     uint expected;
     auto clock = StopWatch(AutoStart.yes);
-    if (args[1] == "zipio")
+    if (args[1] == "zipady")
     {
         auto archive = openZip(args[2]);
         scope(exit) archive.close();
@@ -105,7 +105,7 @@ private void measureDirectory(string reader, string path, string key)
 {
     size_t bytes, count, ordinal;
     auto clock = StopWatch(AutoStart.yes);
-    if (reader == "zipio")
+    if (reader == "zipady")
     {
         auto archive = openZip(path);
         scope(exit) archive.close();

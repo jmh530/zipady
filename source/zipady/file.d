@@ -1,7 +1,7 @@
 /// One retained handle. Explicit offsets make cursor position independent of other reads.
-module zipio.file;
+module zipady.file;
 
-import zipio.types;
+import zipady.types;
 import std.algorithm.comparison : min;
 version (Windows)
 {
@@ -21,7 +21,7 @@ else version (Posix)
 }
 else static assert(false, "Windows or POSIX required");
 
-static assert(size_t.sizeof == 8, "zipio requires a 64-bit target");
+static assert(size_t.sizeof == 8, "zipady requires a 64-bit target");
 
 package final class Source
 {
