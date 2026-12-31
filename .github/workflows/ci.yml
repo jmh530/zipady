@@ -4,14 +4,13 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-  workflow_call:
     inputs:
       macos:
-        description: Run only the Apple silicon job
+        description: Run macOS only
         type: boolean
         default: false
       large:
-        description: Also generate and verify the large ZIP64 fixtures
+        description: Include large ZIP64 tests
         type: boolean
         default: false
 

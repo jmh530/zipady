@@ -139,7 +139,7 @@ See the [directory measurements](docs/validation.md#directory-scalability) for t
 
 The reader accepts classic or ZIP64 size and offset fields and marked or unmarked descriptors. See the [validation report](docs/validation.md) for format decisions, commands, measurements, unsupported features and unrun checks. This version has no writer, editor or extraction API.
 
-[Reader CI](.github/workflows/ci.yml) runs on Linux and Windows for pushes and pull requests. Run the [macOS reader tests](.github/workflows/macos.yml) manually as needed and before each release. The [large ZIP64 tests](.github/workflows/large.yml) are opt-in on Linux and Windows and available as a checkbox in the macOS workflow. The ordinary tests use checked-in fixtures and need no Python installation.
+[Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml) runs on Linux and Windows for pushes and pull requests. For a manual run, choose **Run workflow** and select the branch. Check **Run macOS only** for Apple silicon testing before each release. Check **Include large ZIP64 tests** to add the [boundary checks](docs/validation.md#opt-in-boundary-checks) on the selected platforms. Both options default to off. The ordinary tests use checked-in fixtures and need no Python installation.
 
 Run the offline tests and examples from the checkout root.
 

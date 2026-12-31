@@ -13,13 +13,13 @@ Use a fresh copy of this checklist for each candidate. Keep run links, logs and 
 
 - [ ] Run the [packaged example](../CONTRIBUTING.md#check-the-packaged-example) with both compilers. Confirm the reported commit matches the recorded SHA.
 - [ ] Confirm [Reader CI](../.github/workflows/ci.yml) passed on Linux and Windows with DMD and LDC. Check each run's commit SHA. The jobs cover the reader, separate and combined consumer tests, and both streaming examples in release mode. The [offline commands](../CONTRIBUTING.md#run-the-offline-tests) reproduce those checks locally.
-- [ ] **Run macOS manually before release.** In Actions, select [macOS reader tests](../.github/workflows/macos.yml) → **Run workflow** and choose the candidate branch. Confirm the run used the recorded SHA and passed on Apple silicon with LDC. Allow time for the runner queue. Cross-compilation alone leaves native linking and execution unchecked.
+- [ ] **Run macOS manually before release.** Open [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml), choose **Run workflow** on the candidate branch and check **Run macOS only**. Confirm the run used the recorded SHA and passed on Apple silicon with LDC. Allow time for the runner queue. Cross-compilation alone leaves native linking and execution unchecked.
 
 If the candidate changes, record the new SHA and check the runs again, including a fresh manual macOS run.
 
 ## Record coverage and exceptions
 
-- [ ] Record whether the [opt-in boundary checks](validation.md#opt-in-boundary-checks) were repeated and on which platforms. For Linux and Windows, run [Large ZIP64 tests](../.github/workflows/large.yml) manually. On macOS, select **Include large ZIP64 boundary tests** when dispatching the reader workflow. Check counts, the sparse offset and streamed expansion independently.
+- [ ] Record whether the [opt-in boundary checks](validation.md#opt-in-boundary-checks) were repeated and on which platforms. In [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml), select **Include large ZIP64 tests**. Leave **Run macOS only** unchecked for Linux and Windows. Check both options for a separate macOS run. Check counts, the sparse offset and streamed expansion independently.
 - [ ] If the 17 pinned cases and expected results are available, run them and record each outcome. Otherwise mark them unavailable. Keep the independent offline fixtures separate in the report.
 - [ ] For changes to indexing, I/O or buffering, review the [selective I/O and memory comparison](validation.md#selective-io-and-memory). Identify the tested revision and platform for any new figures. Label earlier measurements as historical.
 - [ ] Summarize failures, skipped checks and [remaining limitations](validation.md#remaining-limits-and-risks) for the maintainer. Confirm the intended release SHA still matches the tested commit.

@@ -102,7 +102,7 @@ As a separate Windows check with DMD, a temporary consumer iterated over `archiv
 
 ## GitHub Actions
 
-[Reader CI](../.github/workflows/ci.yml) runs on Linux and Windows for pushes, pull requests and manual dispatch. Only the separate [macOS reader tests](../.github/workflows/macos.yml) workflow requests an Apple silicon runner, so its queue time cannot delay routine CI. Each job reports the toolchain, runs the reader tests, tests the external consumer in separate and combined builds, and runs the streaming and caller-buffer examples. The DUB commands disable registry access. Runner setup downloads the toolchains.
+The [Reader CI workflow](../.github/workflows/ci.yml) runs on Linux and Windows for pushes and pull requests. Only a manual run can request an Apple silicon runner, so its queue time cannot delay routine CI. Each job reports the toolchain, runs the reader tests, tests the external consumer in separate and combined builds, and runs the streaming and caller-buffer examples. The DUB commands disable registry access. Runner setup downloads the toolchains.
 
 | Runner | DMD | LDC | When |
 | --- | --- | --- | --- |
@@ -110,13 +110,18 @@ As a separate Windows check with DMD, a temporary consumer iterated over `archiv
 | `windows-2025` | 2.114.0 | 1.43.0 | Routine CI and manual runs |
 | `macos-15` (Apple silicon) | — | 1.43.0 | Manual only |
 
-The matrix describes configured coverage. See [Environment and results](#environment-and-results) for completed local checks. Both manual workflows reuse the [runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [D toolchain versions](https://github.com/dlang-community/setup-dlang/tree/v2) and test steps in Reader CI.
+Open [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml), select **Run workflow** and choose the branch. Both options default to off.
 
-**Before each release**, select **Actions → macOS reader tests → Run workflow** on the release candidate branch. Confirm the run passes on the exact commit intended for release. Repeat if the candidate changes. This is a manual check. You can also run it at any time without rerunning Linux and Windows.
+| Run macOS only | Include large ZIP64 tests | Jobs |
+| --- | --- | --- |
+| Off | Off | Four Linux and Windows jobs, as on a push |
+| Off | On | Four Linux and Windows jobs with boundary checks |
+| On | Off | One Apple silicon job with LDC |
+| On | On | One Apple silicon job with LDC and boundary checks |
 
-For boundary coverage on macOS, check **Include large ZIP64 boundary tests** when starting the run. For Linux and Windows, select **Actions → [Large ZIP64 tests](../.github/workflows/large.yml) → Run workflow**. Each opted-in job sets up Python 3.14, generates the fixtures on its own runner and runs `tests/large.d` with the selected compiler. No fixture archives are uploaded. For local runs, use the commands below.
+**Before each release**, run macOS on the candidate branch. Confirm the run passes on the exact commit intended for release. Repeat if the candidate changes. For boundary coverage on all platforms, start two runs with **Include large ZIP64 tests** enabled, one for each platform selection. Each opted-in job sets up Python 3.14, generates the fixtures on its own runner and runs `tests/large.d` with the selected compiler. No fixture archives are uploaded.
 
-Local preflight passed with actionlint 1.7.9. The shared Bash commands passed with DMD and LDC on Windows and Ubuntu under WSL. The Linux boundary run used native WSL storage and Python 3.10.6. Windows used Python 3.14.7. The manual macOS workflow also builds the benchmark and runs both readers on [a small fixture](../testdata/benchmark.zip). Each must verify three bytes and report positive peak memory. The full measurements remain separate. GitHub-hosted execution, including toolchain setup and native macOS tests, remains unverified.
+The [initial hosted run](https://github.com/jmh530/zipady/actions/runs/52973262374) passed with DMD and LDC on Linux and Windows at `de81c0b`. See [Environment and results](#environment-and-results) for completed local checks. The Linux boundary run used native WSL storage and Python 3.10.6. Windows used Python 3.14.7. The manual macOS job also builds the benchmark and runs both readers on [a small fixture](../testdata/benchmark.zip). Each must verify three bytes and report positive peak memory. The full measurements remain separate.
 
 ## Opt-in boundary checks
 
