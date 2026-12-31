@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
-Zipady 0.1.0 will be the first release. You can try the
-[example program](README.md#read-one-member) from a local checkout.
+Zipady's first release lets you read individual files from a ZIP or
+ZIP64 archive without decompressing the other entries. The
+[example program](README.md#read-one-member) reads and verifies a file
+from the bundled sample archive.
 
 ### Added
 
