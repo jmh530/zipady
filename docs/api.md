@@ -4,7 +4,7 @@ Use `import zipady;` for all the types and functions below. The reader targets 6
 
 ## Select a member
 
-`openZip(string path, ZipOptions options = ZipOptions.init)` returns a `ZipArchive`. It opens one file handle, copies the [resource limits](../README.md#resource-policy) and indexes the central directory. A NUL in the path or invalid UTF-8 in a Windows path reports `ZipStatus.invalid`. POSIX paths use the supplied bytes.
+`openZip(string path, ZipOptions options = ZipOptions.init)` returns a `ZipArchive`. It opens one file handle, copies the [resource limits](../README.md#resource-policy) and indexes the central directory. Relative file paths start at the process working directory. A NUL in the path or invalid UTF-8 in a Windows path reports `ZipStatus.invalid`. POSIX paths use the supplied bytes.
 
 The index can be queried through a `const ZipArchive` reference. Such queries return read-only entry references. Use a mutable archive to read or close the file. All member operations accept a `const ZipEntry`.
 
@@ -25,7 +25,7 @@ ubyte[] load(string path, string name) @safe
 }
 ```
 
-Names accept `const(char)[]` or `const(ubyte)[]` and compare byte for byte. No text conversion, case folding or path normalization takes place.
+Member lookup accepts `const(char)[]` or `const(ubyte)[]` and compares names byte for byte. For example, use `archive.find("docs/intro.txt")` even on Windows if the stored name uses a forward slash. No text conversion, case folding or path normalization takes place.
 
 | Operation | Result | Missing | Duplicate |
 | --- | --- | --- | --- |
@@ -58,6 +58,8 @@ Both headers expose `versionNeeded`, `flags`, `method`, `modTime`, `modDate`, `c
 | `openEntry(entry)` | `EntryCursor` | Stream decoded bytes under the expansion limits |
 | `openCompressed(entry)` | `CompressedCursor` | Read exactly the stored payload or raw DEFLATE stream, without expansion or integrity verification |
 
+Use `readAll` for a small member, `readAllInto` to reuse a buffer large enough for the whole member, or `openEntry` to bound the output buffer size. All three enforce the per-member expansion limits. Only `readAll` applies `maxAllocation`. Raw reads bypass both kinds of limit.
+
 Each open starts at the beginning of the member. You can interleave cursors. Assigning a cursor reference shares its current position. Both cursor types borrow the destination only during the call.
 
 - `size_t readInto(scope ubyte[] dst)` returns the number of bytes produced. A short positive read can occur before EOF.
@@ -73,6 +75,10 @@ Names, comments and extra fields in central records are slices of the directory 
 ## Handle failures
 
 Catch `ZipException` and inspect `.status`, or check the value returned by `tryReadInto`. Use the symbolic `ZipStatus` names in application logic. Diagnostic text and numeric enum values are implementation details.
+
+If a missing entry is acceptable, use `find` and check for null. A duplicate still raises a `ZipException` with status `ZipStatus.ambiguous`. If duplicates are expected, use `findAll` and select a match by its central directory index before reading.
+
+If a decoded read fails, discard all provisional output, including bytes returned by earlier successful reads. A failed `readAllInto` may have changed the destination before detecting an integrity error.
 
 | Status | Meaning |
 | --- | --- |

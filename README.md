@@ -1,24 +1,42 @@
 # Zipady 0.1
 
-Zipady reads selected ZIP and ZIP64 members from a local file in D. It targets 64-bit Windows, Linux and macOS and uses Phobos and the OS file APIs. The library is licensed under [BSL-1.0](LICENSE) and has no third-party DUB dependencies.
+Zipady is a file-backed ZIP and ZIP64 reader for D. Open an archive, look up a member by name or position, and read just that member. Zipady indexes the central directory and can stream the output into a caller-owned buffer.
+
+Version 0.1 supports unencrypted Store and DEFLATE entries in single-disk archives. It targets 64-bit Windows, Linux and macOS, uses Phobos and the OS file APIs, and has no third-party DUB dependencies. Licensed under [BSL-1.0](LICENSE).
 
 See the [0.1 API reference](docs/api.md) for entry selection, buffer ownership, verification and error statuses.
 
 ## Read one member
 
-Add a local path dependency to your project's `dub.json`. Keep the package name `zipady` and adjust `path` to the checkout directory, which can have any name.
+To try the [included example](examples/source/app.d) with DUB and a 64-bit D compiler, start in the checkout directory. This command streams the member named `forced` and prints `Verified 3 bytes`.
+
+```sh
+cd examples
+dub run --skip-registry=all -- ../testdata/mixed.zip forced
+```
+
+### Use Zipady in your own project
+
+For a standalone example, create a `demo` directory next to the `zipady` checkout. Save this as `demo/dub.json`. If the checkout has a different name, adjust both relative paths below and keep the dependency key `zipady`.
 
 ```json
-"dependencies": { "zipady": { "path": "../zipady" } }
+{
+    "name": "demo",
+    "dependencies": { "zipady": { "path": "../zipady" } }
+}
 ```
+
+Save this as `demo/source/app.d`. The program reads the archive path from the command line and prints the decoded bytes after verification.
 
 ```d
 import zipady;
+import std.exception : enforce;
 import std.stdio : writeln;
 
-void main() @safe
+void main(string[] args) @safe
 {
-    auto archive = openZip("testdata/mixed.zip");
+    enforce(args.length == 2, "Pass the path to the sample ZIP file");
+    auto archive = openZip(args[1]);
     scope(exit) archive.close();
 
     const entry = archive.requireOne("forced");
@@ -27,9 +45,19 @@ void main() @safe
 }
 ```
 
+Run from `demo`. The ZIP path is relative to the program's working directory.
+
+```sh
+dub run --skip-registry=all -- ../zipady/testdata/mixed.zip
+```
+
+The sample contains exactly one `forced` entry. For a missing or duplicated name, `requireOne` throws a [`ZipException`](docs/api.md#handle-failures) with status `missing` or `ambiguous`.
+
 For a caller-owned buffer, `archive.readAllInto(entry, buffer)` returns the verified length. The buffer must hold the entire advertised output. Any extra space is untouched. Discard the destination on failure.
 
 ## Stream a member
+
+For larger entries, replace the `readAll` and `writeln` lines in `main` with this loop. Only the first `n` bytes of each block belong to the current read.
 
 ```d
 auto cursor = archive.openEntry(entry);
@@ -48,18 +76,27 @@ A successful **nonempty** decoded read returning zero means verification is comp
 
 `archive.openCompressed(entry)` returns a separate raw cursor with the same read and close operations. It exposes exactly the stored or raw DEFLATE bytes, excluding header, descriptor and padding. It validates the record layout on open. A raw EOF says nothing about the decoded length, stream integrity or CRC.
 
-Both cursors have an `@safe nothrow @nogc` alternative to the throwing `readInto` method.
+Both cursors offer `tryReadInto` for `@safe nothrow @nogc` code. This helper counts decoded bytes and publishes the total only on verified success.
 
 ```d
-size_t n;
-auto status = cursor.tryReadInto(block[], n);
-if (status != ZipStatus.ok)
+ZipStatus countVerified(EntryCursor cursor, out ulong total) @safe nothrow @nogc
 {
-    // Discard this buffer and any provisional output.
+    ubyte[8192] block;
+    ulong count;
+    while (true)
+    {
+        size_t n;
+        auto status = cursor.tryReadInto(block[], n);
+        if (status != ZipStatus.ok) return status;
+        if (!n) break;
+        count += n;
+    }
+    total = count;
+    return ZipStatus.ok;
 }
 ```
 
-Read errors are sticky until close. Check the status before using the count. The compiler checks these attributes in the [external buffer example](examples/source/buffers.d) and unit tests. Opening archives and cursors allocates. Native zlib can allocate C memory during a read. The throwing API can allocate an exception.
+Use a freshly opened cursor to count the whole member. Read errors persist until close. Check the status before using the count. The compiler checks these attributes in the [external buffer example](examples/source/buffers.d) and unit tests. Opening archives and cursors allocates. Native zlib can allocate C memory during a read. The throwing API can allocate an exception.
 
 ## Entries, duplicates and lifetime
 
@@ -100,9 +137,11 @@ See the [directory measurements](docs/validation.md#directory-scalability) for t
 
 ## Scope and validation
 
-Supports single-disk, unencrypted Store and DEFLATE archives with classic or ZIP64 size and offset fields, and marked or unmarked descriptors. See the [validation report](docs/validation.md) for format decisions, commands, measurements, unsupported features and unrun checks. This version has no writer, editor or extraction API.
+The reader accepts classic or ZIP64 size and offset fields and marked or unmarked descriptors. See the [validation report](docs/validation.md) for format decisions, commands, measurements, unsupported features and unrun checks. This version has no writer, editor or extraction API.
 
 [Reader CI](.github/workflows/ci.yml) runs on Linux and Windows for pushes and pull requests. Run the [macOS reader tests](.github/workflows/macos.yml) manually as needed and before each release. The [large ZIP64 tests](.github/workflows/large.yml) are opt-in on Linux and Windows and available as a checkbox in the macOS workflow. The ordinary tests use checked-in fixtures and need no Python installation.
+
+Run the offline tests and examples from the checkout root.
 
 ```sh
 dub test --compiler=dmd --skip-registry=all

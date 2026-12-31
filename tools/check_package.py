@@ -1,0 +1,67 @@
+"""Run the README consumer against a clean archive of the current commit."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import tempfile
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_package(work, compiler):
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    print(f"Checking {commit} with {compiler}", flush=True)
+    archive = work / "source.zip"
+    subprocess.run(["git", "archive", "--format=zip", "-o", archive, commit], cwd=ROOT, check=True)
+    library = work / "zipady"
+    with zipfile.ZipFile(archive) as source:
+        source.extractall(library)
+    if not (library / "LICENSE").read_text(encoding="utf-8").startswith("Boost Software License - Version 1.0"):
+        raise ValueError("Expected the BSL-1.0 license in the archive")
+
+    # Use the documented project layout and the actual example, including its paths.
+    readme = (library / "README.md").read_text(encoding="utf-8")
+    section = readme.split("### Use Zipady in your own project\n", 1)[1].split("\n## ", 1)[0]
+    blocks = dict(re.findall(r"^```(\w+)\n(.*?)^```$", section, re.MULTILINE | re.DOTALL))
+    demo = work / "demo"
+    (demo / "source").mkdir(parents=True)
+    (demo / "dub.json").write_text(blocks["json"], encoding="utf-8")
+    (demo / "source/app.d").write_text(blocks["d"], encoding="utf-8")
+    command = shlex.split(blocks["sh"])
+    if command[:4] != ["dub", "run", "--skip-registry=all", "--"]:
+        raise ValueError("Expected a single offline DUB command in the README")
+
+    env = dict(os.environ, DUB_HOME=str(work / "cache"))
+
+    def dub(action, *args):
+        return subprocess.check_output(
+            ["dub", action, "--compiler=" + compiler, "--skip-registry=all", *args],
+            cwd=demo, env=env, text=True)
+
+    packages = json.loads(dub("describe"))["packages"]
+    package = next(p for p in packages if p["name"] == "zipady")
+    if (not Path(package["path"]).samefile(library) or package["configuration"] != "library"
+            or package["dependencies"] or package["license"] != "BSL-1.0"):
+        raise ValueError("Unexpected Zipady dependency, configuration or license")
+    sources = {Path(f["path"]) for f in package["files"] if f["role"] == "source"}
+    expected = {p.relative_to(library) for p in (library / "source/zipady").glob("*.d")}
+    if not expected or sources != expected:
+        raise ValueError(f"Unexpected library inputs: {sources ^ expected}")
+    print(f"Library uses {len(sources)} source files and no DUB dependencies", flush=True)
+    output = dub("run", *command[3:])
+    if "[97, 98, 99]" not in output.splitlines():
+        raise ValueError(f"Unexpected README output: {output}")
+    print("README consumer verified the sample entry")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", default="dmd")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="zipady-") as temp:
+        check_package(Path(temp), args.compiler)

@@ -1,6 +1,7 @@
 {
     "name": "zipady",
-    "description": "Selective, file-backed ZIP and ZIP64 reading for D",
+    "description": "Read selected ZIP and ZIP64 entries from disk with streaming DEFLATE and CRC-32 verification",
+    "authors": ["John Michael Hall"],
     "license": "BSL-1.0",
     "importPaths": ["source"],
     "targetType": "library",

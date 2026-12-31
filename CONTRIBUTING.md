@@ -18,6 +18,17 @@ cd ..
 
 The first example verifies 3 bytes. The second reads 140,045 compressed bytes and verifies 140,000 decoded bytes. The external project depends on the checkout by path. Testing both build modes checks that a consumer can use the library across a separate compilation boundary and in a combined build.
 
+## Check the packaged example
+
+After committing changes to the package or [quick start](README.md#use-zipady-in-your-own-project), run these optional checks with Git, Python 3.9 or newer, DUB and the corresponding compiler.
+
+```sh
+python tools/check_package.py --compiler=dmd
+python tools/check_package.py --compiler=ldc2
+```
+
+The [check](tools/check_package.py) exports `HEAD` with `git archive`, so uncommitted edits are excluded. It creates a sibling DUB project from the README in a temporary directory with a fresh DUB cache. It checks the resolved library path, configuration, source files, dependencies and license, then runs the program offline and checks the decoded bytes. The script prints the tested commit. It requires no registry account or network access.
+
 ## Add a regression test
 
 - Put format and cursor tests in [tests/reader.d](tests/reader.d). For a malformed archive, assert the specific `ZipStatus` and the operation that should detect it. Opening the archive, selecting a member and reading to verified end perform different checks.

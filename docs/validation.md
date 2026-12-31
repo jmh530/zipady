@@ -22,7 +22,7 @@ The reference is [PKWARE APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/APP
 | Ubuntu 22.04 under WSL2, Linux 6.18.58.1, x86-64 | Unit, external and large checks passed | Unit, external and large checks passed |
 | macOS 15 arm64 and macOS 13 x86-64 targets | Unrun | Cross-compiled reader, consumer, tests and benchmark to object files only |
 
-DUB 1.42.0 on both hosts. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8. Python 3.14.7 on Windows generated the offline and large fixtures. The benchmark used Python 3.14.7 on Windows and 3.10.6 under WSL. Python is only needed to regenerate fixtures or run measurements. No registry access is needed.
+DUB 1.42.0 on both hosts. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8. Python 3.14.7 on Windows generated the offline and large fixtures. The benchmark used Python 3.14.7 on Windows and 3.10.6 under WSL. Python is used for fixture generation, measurements and the optional [packaged example check](../CONTRIBUTING.md#check-the-packaged-example). The reader and normal DUB tests need no Python or registry access.
 
 From the checkout, run the following once per platform. Put the desired compilers on PATH. If Windows LDC reports an unrecognized file extension while building a DUB test runner, try a writable DUB cache path without spaces. The Windows consumer tests used a cache under the short form of `$env:TEMP`.
 

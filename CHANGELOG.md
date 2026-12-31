@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-The first planned release is Zipady 0.1.0. Use `zipady` for the DUB dependency and `import zipady;` in D code.
+The first planned release is Zipady 0.1.0. The [quick start](README.md#use-zipady-in-your-own-project) shows how to use `import zipady;` with a local DUB dependency.
 
 ### Added
 
