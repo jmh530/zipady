@@ -1,4 +1,4 @@
-# Zipady 0.1.0 release checklist
+# Zipady release checklist
 
 Keep a copy of this checklist with the run links and logs for each
 candidate. Save it outside the tracked files so recording a result
@@ -11,7 +11,8 @@ lists earlier results.
   and [README](../README.md) use `zipady` as the package name and D import.
 - [ ] Check the [license](../LICENSE) and both DUB manifests for BSL-1.0.
   Confirm that the library has no third-party DUB dependencies and that
-  its build excludes the test modules.
+  its build excludes the test modules. Check that the README dependency
+  accepts the intended version.
 - [ ] Compare the [changelog](../CHANGELOG.md) and [reader API](api.md)
   with the code. Check the default limits, duplicate names, cursor
   lifetimes, late CRC failures and the distinction between raw reads
@@ -52,5 +53,13 @@ these checks on the new commit.
 - [ ] Record failures, skipped checks and [remaining limitations](validation.md#remaining-limits-and-risks).
   Confirm the intended release commit still matches the tested commit.
 
-The maintainer decides whether to release. Name reservation, tagging
-and publication are separate steps.
+The maintainer decides whether to tag and publish the release.
+
+## After publication
+
+- [ ] Confirm the GitHub release and its tag point to the tested commit.
+- [ ] Check the version listed on [DUB](https://code.dlang.org/packages/zipady).
+  Run the [README project](../README.md#use-zipady-in-your-own-project)
+  with a fresh DUB cache and no existing `dub.selections.json`. Check the
+  selected version and the program output. The offline package check uses
+  a local path and cannot verify the public download.

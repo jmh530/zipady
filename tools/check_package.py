@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import zipfile
@@ -24,17 +25,22 @@ def check_package(work, compiler):
     if not (library / "LICENSE").read_text(encoding="utf-8").startswith("Boost Software License - Version 1.0"):
         raise ValueError("Expected the BSL-1.0 license in the archive")
 
-    # Use the documented project layout and the actual example, including its paths.
+    # Run the README project against this checkout, even before a release exists.
     readme = (library / "README.md").read_text(encoding="utf-8")
     section = readme.split("### Use Zipady in your own project\n", 1)[1].split("\n## ", 1)[0]
     blocks = dict(re.findall(r"^```(\w+)\n(.*?)^```$", section, re.MULTILINE | re.DOTALL))
     demo = work / "demo"
     (demo / "source").mkdir(parents=True)
-    (demo / "dub.json").write_text(blocks["json"], encoding="utf-8")
+    manifest = json.loads(blocks["json"])
+    if not isinstance(manifest["dependencies"]["zipady"], str):
+        raise ValueError("Expected the README to use a versioned Zipady dependency")
+    manifest["dependencies"]["zipady"] = {"path": "../zipady"}
+    (demo / "dub.json").write_text(json.dumps(manifest), encoding="utf-8")
     (demo / "source/app.d").write_text(blocks["d"], encoding="utf-8")
+    shutil.copyfile(library / "testdata/mixed.zip", demo / "mixed.zip")
     command = shlex.split(blocks["sh"])
-    if command[:4] != ["dub", "run", "--skip-registry=all", "--"]:
-        raise ValueError("Expected a single offline DUB command in the README")
+    if command[:3] != ["dub", "run", "--"]:
+        raise ValueError("Expected a single DUB run command in the README")
 
     env = dict(os.environ, DUB_HOME=str(work / "cache"))
 
@@ -53,7 +59,7 @@ def check_package(work, compiler):
     if not expected or sources != expected:
         raise ValueError(f"Unexpected library inputs: {sources ^ expected}")
     print(f"Library uses {len(sources)} source files and no DUB dependencies", flush=True)
-    output = dub("run", *command[3:])
+    output = dub("run", *command[2:])
     if "[97, 98, 99]" not in output.splitlines():
         raise ValueError(f"Unexpected README output: {output}")
     print("README consumer verified the sample entry")

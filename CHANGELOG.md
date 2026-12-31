@@ -1,6 +1,10 @@
 # Changelog
 
+## Unreleased
+
 ## 0.1.0
+
+Released on 2026-12-31. [GitHub release](https://github.com/jmh530/zipady/releases/tag/v0.1.0) · [DUB package](https://code.dlang.org/packages/zipady)
 
 Zipady's first release lets you read individual files from a ZIP or
 ZIP64 archive without decompressing the other entries. The

@@ -1,6 +1,6 @@
 # Contributing to Zipady
 
-The [first release](ROADMAP.md) focuses on reading ZIP and ZIP64 files.
+The [roadmap](ROADMAP.md) focuses on reading ZIP and ZIP64 files.
 Keep the public API available through `import zipady;` and the library
 free of third-party DUB dependencies. Zipady uses the
 [Boost Software License 1.0](LICENSE).
@@ -46,9 +46,10 @@ python tools/check_package.py --compiler=ldc2
 
 The [script](tools/check_package.py) prints the commit it tests.
 It exports `HEAD` with `git archive`, so uncommitted changes are excluded.
-It creates a new project beside the exported library, checks which
-sources and dependencies DUB selected, verifies the license and runs
-the example with a fresh DUB cache. Everything runs locally.
+It uses the README program and manifest with the [local path dependency](README.md#developing-zipady)
+in place of the published version. It copies the sample ZIP from the
+export, checks the sources, dependencies and license, then runs the
+example offline with a fresh DUB cache.
 
 ## Add a regression test
 
