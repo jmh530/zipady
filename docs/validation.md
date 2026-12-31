@@ -1,51 +1,101 @@
 # Zipady 0.1 validation
 
-Local checks on 2026-12-30. The initial directory was empty, without Git metadata, a project, a handoff or the context archive. The 17 pinned cases, design report and fixture CSV were unavailable. No pinned result is claimed. The offline corpus here is independent.
+Zipady passed the reader, application and large ZIP64 tests on Linux,
+Windows and Apple silicon at [`a2e71b0`](https://github.com/jmh530/zipady/commit/a2e71b0f7ce394131cdf72412942fe82579b73f6).
+The tests include files from eight ZIP producers and archives built
+specifically to exercise errors and size limits. The original set of
+17 comparison cases and its expected results were unavailable.
 
-## Reader decisions
-
-The reference is [PKWARE APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/APPNOTE/APPNOTE-6.3.10.TXT), especially §§4.3.7–4.3.9, 4.3.12–4.3.16, 4.4 and 4.5.3. The package import, named options, ordinary D slices, scoped close and small external DUB project follow patterns in the local dstan, cmdstand, nloptd and mir-stat checkouts.
-
-- Search the final 22 + 65,535 bytes. For each marker whose comment ends exactly at EOF, check the central span, disk and count against the end record or ZIP64 end structures. For competing spans, walk the declared number of headers in windows of at most 4 KiB. Their signatures and record lengths must account for the exact span. Reject remaining ambiguity. Probes respect the entry and directory limits and skip construction of a second index. A classic count of 65,535 is legal when the geometry and parsed count agree. In ZIP64, check any unsaturated classic values against their replacements.
-- Parse each bounded central extra as length-delimited fields. Resolve sentinel values in specification order. Use physical order to establish record bounds. Sort the separate name index by cached `hashOf(rawName)`, then by the complete bytes and central ordinal. Lookup checks the original bytes even when hashes match. Duplicate names retain their central order. Shared starts and even minimum spans that cross the next record are rejected on open.
-- Validate the actual name, variable lengths, flags, method, sizes, CRC and any descriptor on selection. Local timestamps and extra bytes remain independent. Bit 3 permits zero placeholders. Local ZIP64 sizes occur as a pair. Local ZIP64 or a central size sentinel requires 64-bit descriptor sizes. A ZIP64 end record or offset also allows wide descriptors alongside classic ones. Test the optional marker and CRC separately at the exact payload endpoint. A CRC equal to the marker is legal.
-- When both widths are possible for empty output, a wide descriptor can start with a complete narrow one. Accept the narrow form only if it ends at the next record. Otherwise require a complete matching wide descriptor. This rejects ambiguous padding after an empty narrow descriptor. Removing the entire final eight bytes of a wide descriptor can produce a byte-identical valid narrow record.
-- Windows uses a synchronous `ReadFile` handle and explicit `OVERLAPPED` offsets. POSIX uses `pread` and requests close-on-exec atomically at open. The POSIX unit test checks `FD_CLOEXEC` on the resulting descriptor. The Darwin flag follows [Apple's fcntl.h](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/fcntl.h). Endpoints are checked by subtraction before addition. The ratio test avoids multiplication. Input and output accounting use independent 64-bit counts, including on Windows where zlib totals can wrap.
-- Raw inflate uses `etc.c.zlib.inflateInit2(stream, -15)`. The native stream is allocated once with `calloc`, released by `inflateEnd` and `free`, with a finalizer as fallback. Native buffer pointers are cleared after each call. A private one-byte probe checks for additional output when the declared size is exhausted. Both unused buffered input and unread payload bytes fail verification. The running `std.digest.crc.CRC32` result is interpreted little-endian.
-- Trusted boundaries are confined to the OS file layer, transferring ownership of a fresh buffer to immutable storage, and zlib calls and storage. The public reading methods are callable from `@safe` code. The unit and external consumer loops compile with `@safe nothrow @nogc` for `tryReadInto`. This checks D GC allocation at compile time and does not measure native heap traffic.
+[Run the tests](#environment-and-results) · [ZIP compatibility](#producer-compatibility) ·
+[GitHub Actions](#github-actions) · [ZIP64 boundaries](#opt-in-boundary-checks) ·
+[Compare with `std.zip`](#selective-io-and-memory) · [Directory size](#directory-scalability) ·
+[Reader decisions](#reader-decisions) · [Limitations](#remaining-limits-and-risks)
 
 ## Environment and results
 
-| Platform | DMD 2.114.0 | LDC 1.43.0 |
-| --- | --- | --- |
-| Windows 10 build 19045, x86-64 | Unit, external and large checks passed | Unit, external and large checks passed |
-| Ubuntu 22.04 under WSL2, Linux 6.18.58.1, x86-64 | Unit, external and large checks passed | Unit, external and large checks passed |
-| macOS 15 arm64 and macOS 13 x86-64 targets | Unrun | Cross-compiled reader, consumer, tests and benchmark to object files only |
+### GitHub-hosted tests
 
-DUB 1.42.0 on both hosts. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8. Python 3.14.7 on Windows generated the offline and large fixtures. The benchmark used Python 3.14.7 on Windows and 3.10.6 under WSL. Python is used for fixture generation, measurements and the optional [packaged example check](../CONTRIBUTING.md#check-the-packaged-example). The reader and normal DUB tests need no Python or registry access.
+On 2026-12-31 the [routine jobs](https://github.com/jmh530/zipady/actions/runs/52977916847)
+passed on Linux and Windows. The manual runs below also checked entry
+counts around 65,535, an offset beyond 4 GiB and an entry that expands
+to 4 GiB plus one byte.
 
-From the checkout, run the following once per platform. Put the desired compilers on PATH. If Windows LDC reports an unrecognized file extension while building a DUB test runner, try a writable DUB cache path without spaces. The Windows consumer tests used a cache under the short form of `$env:TEMP`.
+| Platform | DMD 2.114.0 | LDC 1.43.0 | Run with large ZIP64 tests |
+| --- | --- | --- | --- |
+| Ubuntu 24.04 x86-64 | Passed | Passed | [Run 4](https://github.com/jmh530/zipady/actions/runs/52978163990) |
+| Windows Server 2025 x86-64 | Passed | Passed | [Run 4](https://github.com/jmh530/zipady/actions/runs/52978163990) |
+| macOS 15 on Apple silicon | Unrun | Passed | [Run 5](https://github.com/jmh530/zipady/actions/runs/52978193116) |
+
+GitHub could not assign a runner to [run 3](https://github.com/jmh530/zipady/actions/runs/52978155354)
+and cancelled the macOS job before any tests ran. Run 5 used the same
+commit and completed the full macOS suite.
+
+### Local tests
+
+On 2026-12-30 both compilers passed the reader tests, external DUB
+application tests and large ZIP64 checks on Windows 10 build 19045
+and Ubuntu 22.04 under WSL2 (Linux 6.18.58.1). Both systems were x86-64
+and used DUB 1.42.0. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8.
+
+The ordinary tests run offline with DUB and a 64-bit D compiler.
+Python is used for fixture generation, measurements and the optional
+[package check](../CONTRIBUTING.md#check-the-packaged-example).
+Windows used Python 3.14.7 and WSL used 3.10.6.
+
+### Reproduce the checks
+
+Run these commands from the repository root for DMD. Replace
+`--compiler=dmd` with `--compiler=ldc2` to repeat them with LDC.
 
 ```sh
 dub build --compiler=dmd --build=release --skip-registry=all
-dub build --compiler=ldc2 --build=release --skip-registry=all
 dub test --compiler=dmd --skip-registry=all
-dub test --compiler=ldc2 --skip-registry=all
 cd examples
 dub test --compiler=dmd --skip-registry=all
-dub test --compiler=ldc2 --skip-registry=all
 dub test --compiler=dmd --skip-registry=all --combined
-dub test --compiler=ldc2 --skip-registry=all --combined
 dub run --compiler=dmd --build=release --skip-registry=all -- ../testdata/zip64-descriptors.zip data
-dub run --compiler=ldc2 --build=release --skip-registry=all -- ../testdata/zip64-descriptors.zip data
 dub run --compiler=dmd --build=release --skip-registry=all -- ../testdata/refill.zip x --buffers
-dub run --compiler=ldc2 --build=release --skip-registry=all -- ../testdata/refill.zip x --buffers
 cd ..
 ```
 
-The streaming example verified three bytes. The buffer example reported 140,045 compressed bytes and 140,000 verified bytes. The explicit DUB import path avoids a Windows LDC response-file quoting problem with a trailing backslash inside a path containing spaces.
+The first program prints `Verified 3 bytes`. The second prints
+`140045 compressed bytes, 140000 verified decoded bytes`.
 
-The local release check used fresh source copies and DUB caches on Windows and WSL. Both compilers built the library and ran the README quick start. Separate and combined release builds of the consumer also rejected the following cases. To repeat, build from `examples` with `dub build --compiler=ldc2 --build=release --skip-registry=all --force`, then repeat with `--combined` and with DMD. Run `zipady-consumer` from that directory with each argument pair below. Each process should exit unsuccessfully without reporting verified output.
+On Windows, if LDC reports an unrecognized file extension while building
+the DUB test runner, try a writable `DUB_HOME` path without spaces.
+The local tests used the short form of `$env:TEMP`. The explicit
+`importPaths` setting in `dub.json` also avoids a quoting problem
+with a trailing backslash in a path containing spaces.
+
+### What the tests check
+
+The [reader tests](../tests/reader.d) use the [checked-in ZIP files](../testdata).
+DUB includes the tests in the `unittest` configuration only. The
+[example application](../examples/source/api_test.d) creates its own
+archives. It tests the public import, lookups through a `const` reference,
+caller buffers and what happens when you close or reopen an archive.
+
+| Area | Examples |
+| --- | --- |
+| Opening an archive | Truncation at every byte of a small ZIP, a maximum-length comment, competing end records, ZIP64 overflow, shared offsets |
+| Selecting an entry | Duplicate names, names with arbitrary bytes, entries from a different archive, conflicting headers and all four descriptor lengths |
+| Reading in blocks | One-byte buffers, interleaved cursors, multiple input refills, garbage collection during a read, exact compressed bytes and early close |
+| Checking integrity | A valid zero CRC, an incorrect zero CRC, a CRC equal to the descriptor signature, truncated DEFLATE, extra input and incorrect output lengths |
+| Enforcing limits | Exact and zero byte limits, directory limits and expansion ratios at and below the required threshold |
+
+To regenerate the small test archives, run `python tools/fixtures.py`
+with Python 3.9 or newer. Different zlib builds can produce different
+compressed bytes. The [producer samples](#producer-compatibility) use
+a separate generator.
+
+### Check failures in a release build
+
+Build in `examples` with
+`dub build --compiler=ldc2 --build=release --skip-registry=all --force`.
+Run `zipady-consumer` from that directory with each argument pair below.
+Each invocation should fail before it prints a verified byte count.
+Repeat with `--combined` and with DMD. All four builds rejected these
+inputs on Windows and WSL using fresh source copies and DUB caches.
 
 | Consumer arguments | Expected failure |
 | --- | --- |
@@ -54,13 +104,12 @@ The local release check used fresh source copies and DUB caches on Windows and W
 | `../testdata/mixed.zip x` | Duplicate name |
 | `../testdata/bad-width.zip x` | Inconsistent descriptor width |
 
-The root DUB `unittest` configuration includes the [offline reader tests](../tests/reader.d) and their [small fixtures](../testdata). The library configuration excludes this module. Both consumer builds test an empty archive and [a DEFLATE member produced by Phobos](../examples/source/api_test.d). They exercise the public import, const lookups, caller buffers, snapshot identity and cursor lifetime without relying on the working directory or the library fixtures.
+### Cross-compile for macOS
 
-The reader suite covers strict prefixes of an archive, local and central corruption, ZIP64 overflow and count handling, a maximum comment, embedded end markers and competing directories, offset aliasing, duplicates, stale identities, raw names, tiny and interleaved buffers, GC during a read, multiple refills, exact raw payloads, placeholders, all four descriptor lengths, CRC equal to the marker, real zero CRC and incorrect zero CRC, short and long output, extra input, truncated or invalid DEFLATE, early close and limits. Regenerate the hand-framed cases with `python tools/fixtures.py` using Python 3.9 or newer. Compressed bytes can differ by zlib build.
-
-For a separate compatibility check, Windows bsdtar 3.8.9 created archives from an empty file and a 12-byte text file with `--format=zip`, with and without `--options zip:zip64`. Both DMD and LDC builds verified the two members, reported 24-byte forced ZIP64 and 16-byte classic descriptors, and rejected a changed 64-bit uncompressed size in the empty member through both raw and decoded access.
-
-The macOS compile checks used Windows LDC. Create `build` first. Repeat with `-mtriple=x86_64-apple-macosx13.0` for the Intel target.
+The local Windows checks used LDC to compile the reader, application,
+tests and benchmark to object files. Create `build` first. For Intel
+Macs, use `-mtriple=x86_64-apple-macosx13.0` in place of the ARM target.
+Only the Apple silicon build has run on macOS.
 
 ```powershell
 ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipady' '-c' '-singleobj' 'examples/source/app.d' 'examples/source/buffers.d' '-of=build\arm64.o'
@@ -69,7 +118,14 @@ ldc2 '-mtriple=arm64-apple-macosx15.0' '-Isource' '-i=zipady' '-c' '-singleobj' 
 
 ## Producer compatibility
 
-The [reader tests](../tests/reader.d) passed on Windows and Linux under WSL with both compilers for all ten [archives from eight producers](../testdata/producers). Each contains a directory, an empty file, 6,144 bytes of compressible text, a file named `café.txt` and a three-byte binary file. Tests compare exact names, selected header fields, decoded bytes and descriptor lengths. They read raw payloads through a seven-byte buffer and check the endpoint against the next local record or the central directory.
+The [ten sample archives](../testdata/producers) come from eight ZIP
+producers. Each contains a directory, an empty file, 6,144 bytes of
+compressible text, a file named `café.txt` and a three-byte binary file.
+
+The [reader tests](../tests/reader.d) compare names, header fields,
+decoded bytes and descriptor lengths. They read the compressed data
+seven bytes at a time and check that the payload and descriptor end
+at the next local header or the central directory.
 
 | Producer on Windows | Sample | Observed format |
 | --- | --- | --- |
@@ -82,35 +138,64 @@ The [reader tests](../tests/reader.d) passed on Windows and Linux under WSL with
 | Go 1.27.5 archive/zip | `go-stream` | 16-byte descriptors on all four files, including the stored binary file. Only the accented name sets the UTF-8 flag. |
 | OpenJDK 27.0.1.1 java.util.zip | `java-stream` | DEFLATE, UTF-8 flag and 16-byte descriptors on all five entries, including the directory and empty file |
 
-Every descriptor in these samples has a signature. The hand-framed cases also cover unmarked descriptors. The CP437 name contains byte `82` in hexadecimal where the UTF-8 name has `c3 a9`. The caller must supply the original bytes for lookup. No reader changes were needed.
+All the descriptors in this table have a signature. The generated test
+archives also cover descriptors without one. To look up `café.txt` in
+the CP437 example, pass the byte `0x82` for `é`. The UTF-8 example uses
+`0xc3 0xa9` instead.
 
-Ordinary tests use the checked-in samples. To recreate them separately on Windows, put the listed tools on PATH, including `zip` from Rtools44 and Windows `tar` (bsdtar). The [generator](../tools/producers/generate.py) checks the five source names and contents with Python before copying the archives to the output directory.
+An additional Windows check used bsdtar 3.8.9 to archive an empty file
+and a 12-byte text file, with and without `--options zip:zip64`. DMD
+and LDC builds verified both archives. After changing the empty file's
+64-bit size in the descriptor, both builds rejected the entry for raw
+and decoded reads.
+
+### Recreate the samples
+
+The ordinary tests use the checked-in files. To regenerate all of them
+on Windows, put the listed tools on PATH, including Rtools44's `zip` and
+Windows `tar` (bsdtar). The [generator](../tools/producers/generate.py)
+checks the five names and file contents with Python before copying the
+archives to the output directory.
 
 ```powershell
 python tools/producers/generate.py build/producers --seven-zip 'C:\Program Files\7-Zip\7z.exe'
 ```
 
-Use `--only` to select one or more producers. For example, the following runs [Go](../tools/producers/gozip.go) and [Java](../tools/producers/ZipSample.java) with only Python, Go and a JDK on PATH. Both samples were byte-identical across two consecutive runs on Windows.
+To regenerate just the [Go](../tools/producers/gozip.go) and
+[Java](../tools/producers/ZipSample.java) samples, put Python, Go and
+a JDK on PATH and run the following command.
 
 ```powershell
 python tools/producers/generate.py build/producers --only go java
 ```
 
-Timestamps, ordering and compressed bytes may vary by tool or host. Review generated samples before replacing checked-in files. These archives are independent of the missing pinned corpus.
+Each of the two tools reproduced its own archive byte for byte on Windows.
+Other tools or versions may change timestamps, ordering or compressed
+bytes. Review the differences before replacing a sample.
 
-As a separate Windows check with DMD, a temporary consumer iterated over `archive.entries` and called `openEntry` and `verifyRemaining` for every member of both toolchain downloads. The [Go distribution](https://go.dev/dl/) (`go1.27.5.windows-amd64.zip`) passed for 15,674 entries and 247,623,631 expanded bytes. The [OpenJDK distribution](https://jdk.java.net/27/) (`openjdk-27.0.1.1_windows-x64_bin.zip`) passed for 563 entries and 392,955,165 expanded bytes. The downloads matched the publishers' SHA-256 checksums and are excluded from the repository.
+### Go and OpenJDK distributions
+
+On Windows, a separate DMD program opened each entry in the two
+toolchain downloads and called `verifyRemaining()`. Both downloads
+matched their publishers' SHA-256 checksums. They are excluded from
+the repository.
+
+| Distribution | Entries verified | Decoded bytes |
+| --- | ---: | ---: |
+| [Go](https://go.dev/dl/) `go1.27.5.windows-amd64.zip` | 15,674 | 247,623,631 |
+| [OpenJDK](https://jdk.java.net/27/) `openjdk-27.0.1.1_windows-x64_bin.zip` | 563 | 392,955,165 |
 
 ## GitHub Actions
 
-The [Reader CI workflow](../.github/workflows/ci.yml) runs on Linux and Windows for pushes and pull requests. Only a manual run can request an Apple silicon runner, so its queue time cannot delay routine CI. Each job reports the toolchain, runs the reader tests, tests the external consumer in separate and combined builds, and runs the streaming and caller-buffer examples. The DUB commands disable registry access. Runner setup downloads the toolchains.
+The [workflow](../.github/workflows/ci.yml) runs Linux and Windows jobs
+on pushes and pull requests. Each job installs the compiler, runs the
+reader tests, builds the example application in separate and combined
+modes and runs both release examples. The DUB commands disable registry
+access. The macOS job also runs both readers on a [small ZIP](../testdata/benchmark.zip)
+to check that the memory measurement returns a positive value.
 
-| Runner | DMD | LDC | When |
-| --- | --- | --- | --- |
-| `ubuntu-24.04` | 2.114.0 | 1.43.0 | Routine CI and manual runs |
-| `windows-2025` | 2.114.0 | 1.43.0 | Routine CI and manual runs |
-| `macos-15` (Apple silicon) | — | 1.43.0 | Manual only |
-
-Open [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml), select **Run workflow** and choose the branch. Both options default to off.
+Open [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml),
+select **Run workflow** and choose the branch. Both options default to off.
 
 | Run macOS only | Include large ZIP64 tests | Jobs |
 | --- | --- | --- |
@@ -119,21 +204,38 @@ Open [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml), sel
 | On | Off | One Apple silicon job with LDC |
 | On | On | One Apple silicon job with LDC and boundary checks |
 
-**Before each release**, run macOS on the candidate branch. Confirm the run passes on the exact commit intended for release. Repeat if the candidate changes. For boundary coverage on all platforms, start two runs with **Include large ZIP64 tests** enabled, one for each platform selection. Each opted-in job sets up Python 3.14, generates the fixtures on its own runner and runs `tests/large.d` with the selected compiler. No fixture archives are uploaded.
-
-The [initial hosted run](https://github.com/jmh530/zipady/actions/runs/52973262374) passed with DMD and LDC on Linux and Windows at `de81c0b`. See [Environment and results](#environment-and-results) for completed local checks. The Linux boundary run used native WSL storage and Python 3.10.6. Windows used Python 3.14.7. The manual macOS job also builds the benchmark and runs both readers on [a small fixture](../testdata/benchmark.zip). Each must verify three bytes and report positive peak memory. The full measurements remain separate.
+**Run macOS manually before each release.** Check that the run passes
+on the commit you intend to release. For boundary coverage on all
+platforms, start two runs with **Include large ZIP64 tests** enabled,
+one for each platform selection. Each job uses Python 3.14 to create
+the archives on its own runner. The archives stay on that runner.
 
 ## Opt-in boundary checks
 
+The large tests generate three archives with different entry counts
+and two independent files for the 4 GiB checks. Use a filesystem that
+supports sparse files. The offset test creates a file with a logical
+size above 4 GiB. The expansion test decodes over 4 GiB through a
+256 KiB buffer.
+
+From the repository root, generate the files once. The following
+commands use `python`. Substitute `python3` if needed.
+
 ```sh
 python tools/fixtures.py --large build/large
+```
+
+On Linux, compile and run the test program with each compiler.
+
+```sh
 ldc2 -O3 -Isource -i=zipady tests/large.d -of=build/check-linux
 build/check-linux build/large
 dmd -O -Isource -i=zipady tests/large.d -ofbuild/check-dmd-linux
 build/check-dmd-linux build/large
 ```
 
-On Windows use these compile and run commands after generation. The Windows generator marks the offset file sparse. On other systems use a filesystem supporting sparse holes. The offset fixture has a logical size above 4 GiB. The expansion test processes over 4 GiB of data and can take time.
+On Windows the generator marks the offset file as sparse. Use PowerShell
+to build and run the same checks.
 
 ```powershell
 ldc2 '-O3' '-Isource' '-i=zipady' 'tests/large.d' '-of=build\large-check.exe'
@@ -142,7 +244,8 @@ dmd '-O' '-Isource' '-i=zipady' 'tests/large.d' '-ofbuild\large-dmd.exe'
 ./build/large-dmd.exe build/large
 ```
 
-All four runs returned the same results.
+All four local runs and all five hosted jobs with the large tests
+enabled returned the same results.
 
 | Case | Observed |
 | --- | --- |
@@ -150,32 +253,77 @@ All four runs returned the same results.
 | Sparse Store member | Local offset 4,294,967,419, payload `ok`, 65,731 bytes read |
 | Large DEFLATE member | 4,294,967,297 bytes verified through a 256 KiB buffer, final byte `!`, 4,240,188 bytes read |
 
-The large job raises the per-entry expansion cap to exactly the expected output size. It leaves the allocation ceiling unchanged. The count fixtures use Python's classic end records through 65,535, then ZIP64. The offset and expansion cases are independent.
+The expansion test raises the decoded size limit to exactly 4 GiB plus
+one byte and keeps the default `readAll` allocation limit. Python writes
+classic end records up to 65,535 entries and uses ZIP64 for 65,536.
 
 ## Selective I/O and memory
 
-Create `build` first if skipping large tests. The driver now keeps one input at a time in a temporary directory beside the executable. Allow 257 MiB for the largest input and enough memory for a whole-file read.
+How much does it cost to read a 256 KiB file when the ZIP also contains
+a much larger file? In the Windows measurements below, Zipady read
+327,927 bytes whether the other entry was 1 MiB or 256 MiB. At 256 MiB,
+the Zipady process peaked at about 5.5 MiB and the `std.zip` process
+at about 262 MiB. [Adding entries](#directory-scalability) has a
+different cost because the reader keeps the directory in memory.
+
+### Reproduce the comparison
+
+Create `build` if necessary. The driver keeps one input at a time in
+a temporary directory beside the executable. Allow 257 MiB for the
+largest ZIP and enough memory to read the whole file with `std.zip`.
+
+On Linux, run the following commands.
 
 ```sh
 ldc2 -O3 -release -Isource -i=zipady tools/measure.d -of=build/measure-linux
 python3 tools/measure.py build/measure-linux
 ```
 
+On Windows, use PowerShell.
+
 ```powershell
 ldc2 '-O3' '-release' '-Isource' '-i=zipady' 'tools/measure.d' '-of=build\measure.exe'
 python tools/measure.py build/measure.exe
 ```
 
-On macOS, run the same comparison with the following commands. The benchmark reads the peak resident size in bytes from `getrusage`. Apple's [resource header](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/resource.h) places `ru_maxrss` in the first slot of the POSIX `ru_opaque` array, which is the layout exposed by LDC 1.43.0. Only cross-compilation has been checked locally.
+On macOS, the benchmark reads peak resident memory from `getrusage`.
+In LDC 1.43.0 the first element of `ru_opaque` corresponds to
+[Apple's `ru_maxrss`](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/resource.h)
+in bytes. The hosted job checked a small archive. The full comparison
+below has only run on Windows and WSL.
 
 ```sh
 ldc2 -O3 -release -Isource -i=zipady tools/measure.d -of=build/measure-macos
 python3 tools/measure.py build/measure-macos
 ```
 
-[The generator](../tools/measure.py) holds two names and the selected 256 KiB pseudo-random DEFLATE member constant. It grows a separate stored member. [The executable](../tools/measure.d) times open, index, name lookup, full selected output and CRC verification. The Phobos branch uses `std.file.read`, `std.zip.ZipArchive`, `expand` and an explicit length and CRC32 check against the saved central values. The Zipady branch uses `readAll`. Each run also checks selected length and CRC against Python. This compares the same successful work on valid unique names. It does not establish equivalent handling of malformed input.
+### What the numbers mean
 
-Each sample runs in a new process. One warmup pair is discarded, then five pairs alternate order. Values are column medians. Read counts are logical bytes delivered to the reader, including any rereads. They do not measure device traffic. Peak memory is the process peak working set from Windows or Linux `VmHWM`, including runtime overhead. Timing excludes process startup and fixture generation. The measurements in the table used a Windows-mounted filesystem under WSL. The OS cache was not flushed. Compare readers within a platform. The two Python compression builds produced selected streams differing by three bytes.
+The [generator](../tools/measure.py) keeps the two entry names and
+the selected 256 KiB of pseudorandom data constant. It compresses that
+entry with DEFLATE and varies the size of a second, stored entry.
+The [benchmark](../tools/measure.d) times opening, indexing, looking
+up the name, decoding the entry and verifying its size and CRC-32.
+
+Zipady uses `readAll`. The Phobos program reads the ZIP with `std.file.read`,
+opens it with `std.zip.ZipArchive` and calls `expand`. It checks the
+decoded length and CRC-32 against the directory values. Python also
+checks the length and CRC returned by both programs. This comparison
+uses valid archives with unique names.
+
+Each sample runs in a new process. After one warmup pair, the driver
+alternates the order for five pairs and reports the median of each
+column. The timer excludes process startup and file generation. The OS
+cache was left in place.
+
+- **Bytes read** counts bytes returned to the reader, including repeated
+  reads. The OS may serve some or all of them from cache.
+- **Peak bytes** includes the runtime. Windows reports peak working set
+  and Linux reports `VmHWM`.
+- **Time** is in microseconds. Compare the two readers on the same
+  platform. These historical WSL runs used a Windows-mounted filesystem.
+  The two Python builds also produced compressed streams that differed
+  by three bytes.
 
 | Platform | Other MiB | Reader | Bytes read | Peak bytes | Time µs |
 | --- | ---: | --- | ---: | ---: | ---: |
@@ -192,25 +340,41 @@ Each sample runs in a new process. One warmup pair is discarded, then five pairs
 | WSL | 256 | Zipady | 327,924 | 3,465,216 | 4,011 |
 | WSL | 256 | std.zip | 268,697,880 | 272,531,456 | 890,276 |
 
-For this fixed directory and member, Zipady read a constant amount as unrelated payload grew. Index memory still grows with directory size and entry count. These timings are workload-specific.
-
-After the reader fixes through `89fcc2f`, a repeat with the same commands reproduced the logical byte counts in every row. At 256 MiB of unrelated data, Windows reported 5,763,072 peak bytes for Zipady and 274,661,376 for std.zip. The WSL rerun used native Linux storage and reported 3,551,232 and 272,674,816 peak bytes respectively.
+After the fixes through `89fcc2f`, a repeat produced the same logical
+byte counts. With 256 MiB of unrelated data, Windows reported 5,763,072
+peak bytes for Zipady and 274,661,376 for `std.zip`. A WSL run on native
+Linux storage reported 3,551,232 and 272,674,816 bytes respectively.
 
 ## Directory scalability
 
-Use the LDC release executable from [Selective I/O and memory](#selective-io-and-memory). Run the command for your platform.
+A ZIP with thousands of small files can use more index memory than
+a much larger ZIP with a handful of entries. To measure that cost,
+use the [LDC release build](#selective-io-and-memory) with `--directory`.
+On Windows, run the following command.
 
 ```powershell
 python tools/measure.py build/measure.exe --directory
 ```
 
+On Linux, use the Linux executable.
+
 ```sh
 python3 tools/measure.py build/measure-linux --directory
 ```
 
-The directory benchmark uses empty Store members with unique ASCII names. It first increases the count with 16-byte names, then fixes the count at 100,000 and increases the name length. The names are shuffled decimal numbers padded on the left with zeros, so the longer names also share longer prefixes. Each directory record takes 46 bytes plus the name. The 100,000-entry files use ZIP64 end records.
+The benchmark starts with empty, stored entries and unique 16-byte
+ASCII names. It increases the count to 100,000, then increases the name
+length. The names are shuffled decimal numbers padded on the left with
+zeros. Longer names share longer prefixes. Each directory record takes
+46 bytes plus the name. The 100,000-entry archives use ZIP64 end records.
 
-Both readers open the file, build their index, return the count and look up the last entry by name. The driver checks the count and central ordinal on every run. No payload is expanded. The table reports median process peak memory and elapsed time from five pairs after one warmup, using the cached name hashes, LDC 1.43.0 and native storage on each host.
+Both readers open the ZIP, build an index, count the entries and look up
+the last one by name. The driver checks the count and directory position
+on every run. Neither reader expands any data.
+
+The table gives median peak memory and elapsed time over five pairs
+after one warmup. These runs used native storage on each host, LDC
+1.43.0 and the Zipady index with cached name hashes.
 
 | Platform | Entries | Name bytes | Zipady MiB | std.zip MiB | Zipady ms | std.zip ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -225,17 +389,41 @@ Both readers open the file, build their index, return the count and look up the 
 | WSL | 100,000 | 128 | 40.23 | 61.97 | 50.702 | 73.378 |
 | WSL | 100,000 | 512 | 76.97 | 135.38 | 83.785 | 106.710 |
 
-At 100,000 entries, Zipady used less peak memory and opened faster than std.zip at each measured name length. With 512-byte names, Zipady read 55,865,633 logical bytes and std.zip read the full 110,000,098 bytes. At 1,000 entries the directory fits in the tail search. Reading the directory again brought Zipady to 127,557 logical bytes for a 108,022-byte file.
+With 100,000 entries, Zipady opened the archive faster and used less
+memory than `std.zip` at all three name lengths. With 512-byte names,
+Zipady read 55,865,633 bytes and `std.zip` read the full 110,000,098 bytes.
+The directory alone took 55,800,000 bytes. That fits the default 64 MiB
+directory limit, but the process still peaked above 76 MiB on both hosts.
+Set both `maxDirectoryBytes` and `maxEntries` when budgeting for metadata.
 
-The 55,800,000-byte directory fits the default 64 MiB directory limit, while the whole Zipady process peaked above 76 MiB on both hosts. Set both `maxDirectoryBytes` and `maxEntries` when budgeting for metadata. These timings include index construction and cannot predict the cost of a second lookup on an open archive.
+On the smallest input Zipady actually read more bytes than the file
+contains. The directory fit in the initial search window and Zipady read
+it again when building the index. That accounts for 127,557 bytes read
+from a 108,022-byte file.
 
 ### Name index profile
 
-On Windows, a temporary build of `b2997a6` timed stages with `StopWatch` across five runs after a warmup. For 100,000 shuffled names of 512 bytes, median times were 19.9 ms to locate and read the directory, 17.4 ms to parse entries, 3.7 ms to sort and check physical offsets and 280.1 ms to copy and sort the name index. Moving the distinguishing digits to the beginning of the same length names reduced the name stage to 71.1 ms.
+Why do long names matter? At `b2997a6` the reader repeatedly compared
+the same leading zeros while sorting names. A Windows build timed each
+stage with `StopWatch` for 100,000 shuffled 512-byte names. These are
+medians of five runs after a warmup.
 
-The reader now computes a hash once per indexed name and once per lookup. The sort only compares bytes on a hash tie. Each entry stores one extra `size_t`. The public API, central order and file reads are unchanged. The tests force ties without relying on a particular D runtime hash function and compare lookup results with a linear scan.
+| Stage | Time |
+| --- | ---: |
+| Locate and read the directory | 19.9 ms |
+| Parse the entries | 17.4 ms |
+| Sort and check file offsets | 3.7 ms |
+| Copy and sort the name index | 280.1 ms |
 
-For a direct comparison, two uninstrumented Windows release builds read the same 100,000-entry files. These medians use six alternating pairs after one warmup pair, separately from the std.zip comparison above.
+Moving the digits that distinguished the names to the beginning brought
+the last stage down to 71.1 ms. The reader now hashes each name once and
+stores the result in one extra `size_t` per entry. It compares name bytes
+only when the hashes match. Tests force hash collisions and compare
+lookup results with a linear scan.
+
+For the comparison below, two Windows release builds ran without the
+stage timers. Both read the same 100,000-entry archives. The table shows
+medians for six alternating pairs after one warmup pair.
 
 | Name layout | Before (`b2997a6`) ms | Cached hash ms |
 | --- | ---: | ---: |
@@ -246,13 +434,32 @@ For a direct comparison, two uninstrumented Windows release builds read the same
 | Shuffled paths across 97 folders | 104.2 | 35.5 |
 | Already sorted, 16 bytes | 41.6 | 36.9 |
 
-The largest improvement was for long shared prefixes. Already sorted input benefited less. On the shuffled 512-byte case, both builds peaked near 79 MiB. Exact memory effects depend on allocator size classes. Repeated lookups and directories dominated by duplicates remain separate workloads.
+The largest improvement came with long shared prefixes. Both builds
+peaked near 79 MiB for the shuffled 512-byte names. The timings include
+index construction and one lookup. They do not measure repeated lookups
+or directories with many duplicate names.
 
 ### Retaining a closed archive
 
-On Windows, a separate check created 100,000 empty Store entries with 16-byte names and a four-byte archive comment. A worker opened and closed the archive, then exited to remove stack references. The main thread retained just the closed archive, collected twice and sampled `GC.stats.usedSize`. DMD and LDC release builds both reported about 25.7 MB at `83d95fb` and about 70 KB after clearing the archive's two index references on close. These are observations of live D heap usage after collection, separate from process peak memory. Keeping entry metadata can still retain the [directory buffer](api.md#read-and-verify).
+On Windows, keeping a closed archive alive at `83d95fb` retained about
+25.7 MB of D heap memory. After `close` began dropping the two indexes,
+the same test retained about 70 KB. DMD and LDC release builds agreed.
 
-The remaining allocation included the end-record search buffer. At `b641837` even an empty archive comment was a slice of that buffer. The reader now copies only the selected comment and returns null for an empty one. To isolate this change, Windows DMD and LDC builds with `-O -release` measured the backing block with `GC.sizeOf(GC.addrOf(archive.comment.ptr))` after close. Both reported the following byte counts. Allocator rounding is runtime-specific.
+The test used 100,000 empty Store entries, 16-byte names and a four-byte
+archive comment. A worker opened and closed the archive, then exited to
+remove stack references. The main thread kept only the closed archive,
+ran two collections and read `GC.stats.usedSize`. This measures live
+D heap memory after collection. Keeping even one entry can still retain
+the [directory buffer](api.md#close-an-archive).
+
+The remaining 70 KB included the end-record search buffer. At `b641837`
+even an empty comment referred to that buffer. Zipady now copies the
+comment and returns null for an empty one.
+
+To isolate that change, Windows builds with `-O -release` measured
+`GC.sizeOf(GC.addrOf(archive.comment.ptr))` after close. DMD and LDC
+reported the same allocation sizes. Other allocators may round
+differently.
 
 | Fixture | Comment bytes | At `b641837` | After copying the comment |
 | --- | ---: | ---: | ---: |
@@ -260,9 +467,118 @@ The remaining allocation included the end-record search buffer. At `b641837` eve
 | `refill.zip` with the end-record comment length set to four and `note` appended | 4 | 69,632 | 16 |
 | `comment.zip` | 65,535 | 69,632 | 69,632 |
 
+## Reader decisions
+
+The format reference is [PKWARE APPNOTE 6.3.10](https://pkware.cachefly.net/webdocs/APPNOTE/APPNOTE-6.3.10.TXT),
+especially sections 4.3.7–4.3.9, 4.3.12–4.3.16, 4.4 and 4.5.3.
+
+### Finding the directory
+
+A classic end record occupies 22 bytes followed by up to 65,535 bytes
+of comment. Zipady searches the last 65,557 bytes for records whose
+comment ends exactly at the end of the file. A small ZIP can fit entirely
+in that search window.
+
+The signature can also appear inside a comment or a stored file. Zipady
+checks the disk numbers, record count and directory location of each
+candidate. If two candidates remain, it reads up to 4 KiB at a time
+to check that the declared records fill the proposed directory exactly.
+These checks respect the entry and directory limits and avoid building a
+second index. If both interpretations still fit, opening the ZIP fails.
+
+A count of 65,535 can be a real classic ZIP count. Zipady checks where
+the directory ends before looking for a ZIP64 locator. When ZIP64 records
+are present, any ordinary fields that still contain actual values must
+agree with their ZIP64 counterparts.
+
+### Entry order and lookup
+
+In the [mixed archive](../testdata/mixed.zip), the first entry in the
+directory comes second on disk. Zipady keeps directory order for `entryAt`
+and `findAll`. It uses file offsets to check that each header and payload
+can fit before the next record. Two entries cannot share a local header.
+
+A separate name index sorts by the cached hash, the original name bytes
+and the directory index. A matching hash alone never establishes a match.
+See the [name lookup measurements](#name-index-profile) for the effect
+on long names.
+
+### Local headers and descriptors
+
+Looking up an entry by name or index leaves its local header unchecked.
+When you call `local`, `openEntry` or `openCompressed`, Zipady checks that
+the local name, flags and compression method agree with the directory.
+`readAll` and `readAllInto` call `openEntry` internally. Zipady also checks
+lengths, CRC and any data descriptor against the available space and the
+directory values.
+Local timestamps and extra fields can differ. With bit 3 set, the local
+header can contain zero placeholders for the CRC and sizes.
+
+Zipady reads each extra field using its declared length. In the ZIP64
+field, values appear in specification order for the corresponding
+placeholders. A local ZIP64 size field must contain both sizes.
+
+The reader looks for a descriptor immediately after the compressed data.
+The signature is optional and a CRC can equal the signature. Zipady
+checks both interpretations against the expected CRC and sizes.
+
+| Size information | Allowed descriptor sizes |
+| --- | --- |
+| Local ZIP64 size pair or either directory size uses a ZIP64 placeholder | 64-bit sizes |
+| Classic sizes with a ZIP64 end record or ZIP64 local header offset | 32-bit or 64-bit sizes |
+| Classic sizes and offsets with a classic end record | 32-bit sizes |
+
+For an empty entry, the first part of a 64-bit descriptor can also be
+a complete 32-bit descriptor. When both widths are possible, Zipady
+accepts the shorter form only if it ends at the next record. If bytes
+follow it, the full 64-bit descriptor must match. This can reject a
+padded 32-bit descriptor. Removing exactly the final eight bytes of a
+64-bit descriptor can leave a valid 32-bit one, indistinguishable on disk.
+
+### File reads and DEFLATE
+
+Windows uses synchronous `ReadFile` calls with explicit `OVERLAPPED`
+offsets. POSIX uses `pread` and sets close-on-exec when opening the file.
+The POSIX test checks `FD_CLOEXEC`. The Darwin flag comes from
+[Apple's fcntl.h](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/fcntl.h).
+Zipady checks the available space before adding lengths to offsets.
+The expansion ratio check uses division to avoid overflow.
+
+Raw cursors from `openCompressed` skip zlib entirely. To decode a DEFLATE
+entry, `openEntry` initializes zlib with `etc.c.zlib.inflateInit2(stream, -15)`.
+The stream stays at one native address allocated with `calloc`.
+Closing the cursor calls `inflateEnd` and `free`. A finalizer releases
+the stream if the caller forgets to close it. Zipady clears borrowed
+buffer pointers after each call to zlib.
+
+The reader counts input and output separately with 64-bit counters
+because zlib's totals can wrap on Windows. Once the declared output
+size is reached, a private one-byte buffer detects any additional output.
+Unconsumed input also fails verification, whether still in the file or
+already buffered. Zipady reads the result of `std.digest.crc.CRC32`
+in little-endian order.
+
+The public read methods work in `@safe` code. The `@trusted` code covers
+OS calls, conversion of a newly allocated buffer to immutable storage,
+and native zlib state and calls. The tests and external application
+compile `tryReadInto` loops with `@safe nothrow @nogc`. This checks
+D garbage-collected allocation. It cannot measure zlib's native allocations.
+
 ## Remaining limits and risks
 
-- Native macOS linking, execution, filesystem behavior and performance remain untested. WSL is the only Linux environment tested. The 17 pinned cases remain unavailable. The [producer samples](#producer-compatibility) cover specific tool versions and options.
-- Single disk only. No encryption, central directory signatures, compressed directories, recovery scanning, trailing junk, offset rebasing, writer or editor. A prefix works if stored offsets already include it.
-- Strict end-record ambiguity, extra-field framing, descriptor and local consistency checks can reject permissive producer variants. Unknown well-framed extras are retained without interpretation. Unselected local records are not exhaustively checked.
-- Operate on a stable file from one thread. A retained handle is not an immutable filesystem snapshot. There is no per-archive cumulative decompression budget or global memory cap. A caller raising limits can still exhaust resources. No claim is made about an entire application being allocation-free.
+- **Archive format.** Zipady supports one disk, Store and DEFLATE. It
+  rejects encryption, signed or compressed central directories and
+  trailing junk. A prefix works only if the stored offsets already
+  account for it. Zipady does not repair archives or adjust offsets.
+- **Validation.** Opening a ZIP checks its directory. Inspecting or opening
+  an entry checks its local header. Only a complete decoded read verifies
+  the contents. Strict checks can reject files that more permissive
+  readers accept. Zipady preserves unknown, well-formed extra fields.
+- **Memory and concurrency.** Keep the file unchanged and use one thread
+  per open archive. The [limits](api.md#resource-limits) apply to the
+  directory and individual entries. They cannot bound total memory or
+  the combined work of reading many entries.
+- **Coverage.** The 17 original comparison cases are unavailable.
+  The [producer tests](#producer-compatibility) cover the listed versions
+  and settings. Intel macOS has only been cross-compiled. The full
+  performance comparison has run on Windows and WSL.

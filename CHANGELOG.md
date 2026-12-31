@@ -2,19 +2,25 @@
 
 ## Unreleased
 
-The first planned release is Zipady 0.1.0. The [quick start](README.md#use-zipady-in-your-own-project) shows how to use `import zipady;` with a local DUB dependency.
+Zipady 0.1.0 will be the first release. You can try the
+[example program](README.md#read-one-member) from a local checkout.
 
 ### Added
 
-- Open a local ZIP or ZIP64 file with `openZip(path)` and index the central directory without expanding unrelated members. Read single-disk, unencrypted Store and DEFLATE entries.
-- Browse entries in directory order. Use `findAll` to keep duplicate names distinct or `requireOne` to reject ambiguous names. Inspect the original name bytes and separate local and central headers.
-- Read a whole entry with `readAll` or `readAllInto`, or interleave independent `openEntry` cursors on one thread. Use `tryReadInto` for a status-returning, `@safe nothrow @nogc` read into a caller buffer.
-- Validate selected records, including 32-bit and 64-bit data descriptors with or without a signature. Decoded reads check stream completion, compressed and expanded lengths, and CRC-32.
-- Access the exact compressed payload with `openCompressed`. Raw reads omit headers and descriptors and do not verify the decoded content.
-- Configure directory, allocation and expansion limits with `ZipOptions`.
-
-### Using the reader
-
-Keep the file unchanged while it is open. Treat streamed output as provisional until a nonempty decoded read returns zero successfully or `verifyRemaining()` succeeds. Closing early skips the remaining checks.
-
-See the [API reference](docs/api.md) and [known limitations](docs/validation.md#remaining-limits-and-risks).
+- Open a local ZIP or ZIP64 file with `openZip(path)`. Read unencrypted
+  Store and DEFLATE entries from single-disk archives.
+- Look up an entry by name or position. Use `requireOne` for a unique
+  name or `findAll` to keep [duplicate entries](docs/api.md#choose-between-duplicate-names)
+  in directory order. Inspect the original name bytes and both headers.
+- Read a whole entry with `readAll`, reuse a buffer with `readAllInto`
+  or [stream the contents](README.md#stream-a-member) with `openEntry`.
+  You can alternate between independent cursors on the same thread.
+- Check the compressed and decoded lengths, end of the DEFLATE stream
+  and CRC-32. The reader accepts 32-bit and 64-bit data descriptors
+  with or without a signature.
+- Read the [compressed bytes](docs/api.md#read-compressed-bytes) with
+  `openCompressed`. This skips the header, descriptor and padding.
+  Raw reads do not verify the decoded contents.
+- Use `tryReadInto` on either cursor to check a status in
+  `@safe nothrow @nogc` code. Configure [resource limits](docs/api.md#resource-limits)
+  with `ZipOptions`.

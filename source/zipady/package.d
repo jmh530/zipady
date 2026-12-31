@@ -1,16 +1,30 @@
 /++
-Read selected members from a local ZIP or ZIP64 file.
+Read selected entries from a local ZIP or ZIP64 file.
 
-Open a file with `openZip` and optional `ZipOptions`. Use `requireOne` for
-a unique name or `findAll` for duplicates. Entries belong to that archive.
+Call $(LINK2 reader.html#openZip, openZip) with a path and optional
+$(LINK2 types.html#ZipOptions, ZipOptions). If you expect exactly one
+entry with a given name, use `requireOne`. If the name can occur more
+than once, use `findAll` to get each match in directory order.
 
-`readAll` and `readAllInto` verify the entire member. With `openEntry`,
-read into a nonempty buffer until a successful zero count or call
-`verifyRemaining` before relying on the output. `openCompressed` exposes
-the raw payload without verifying the content.
+For a small entry, `readAll` returns the verified bytes in a new array.
+Use `readAllInto` if you already have space for the whole entry.
+For larger entries, call `openEntry` and reuse a buffer for each read.
+With a nonempty buffer, a successful read of zero bytes means the
+contents have passed verification. You can also call `verifyRemaining`
+to discard the rest and finish the checks.
 
-Close cursors and then the archive. Closing a cursor early skips unread
-data and any pending checks. Keep the file unchanged while open.
+Use `openCompressed` to read the original compressed bytes. Raw reads
+skip content verification.
+
+Keep the file unchanged while it is open. Close each cursor before
+closing the archive. Closing a cursor early skips any pending checks.
+
+See_Also:
+$(LINK2 reader.html#ZipArchive, Archive operations) ·
+$(LINK2 types.html#ZipEntry, Entry metadata) ·
+$(LINK2 cursor.html#EntryCursor, Decoded reads) ·
+$(LINK2 cursor.html#CompressedCursor, Raw reads) ·
+$(LINK2 types.html#ZipStatus, Error codes)
 +/
 module zipady;
 

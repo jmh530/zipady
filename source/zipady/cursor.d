@@ -1,4 +1,6 @@
-/// Independent, single-threaded cursors. Copies of a class reference share position.
+/// Read decoded or compressed bytes from one entry at a time.
+/// Open separate cursors to alternate reads. Copying a cursor reference
+/// shares its current position.
 module zipady.cursor;
 
 import zipady.file;
@@ -41,7 +43,8 @@ private void report(ZipStatus s)
     if (s != ZipStatus.ok) throw new ZipException(s, "ZIP read failed (" ~ s.to!string ~ ")");
 }
 
-/// Exactly the compressed payload. End of input conveys no integrity guarantee.
+/// Read only the payload, excluding the local header and any descriptor.
+/// Reaching the end of the payload does not verify the decoded data or CRC.
 final class CompressedCursor
 {
     private Payload data;
@@ -114,7 +117,9 @@ private struct Inflater
     }
 }
 
-/// Decoded Store or raw DEFLATE stream. Consume through verified EOF or call verifyRemaining.
+/// Read the contents of a stored or DEFLATE entry.
+/// The last block can arrive before the CRC check. Wait for `verified`
+/// before relying on the data.
 final class EntryCursor
 {
     private
@@ -193,8 +198,10 @@ final class EntryCursor
         return ZipStatus.ok;
     }
 
-    /// No D GC allocation. On error discard the buffer and any provisional output.
-    /// On success with a nonempty buffer, n == 0 means verified end.
+    /// Read into `dst` without allocating on the D garbage-collected heap.
+    /// Check the returned status first. On failure `n` is zero and you
+    /// should discard all output from this cursor. On success with a
+    /// nonempty buffer, `n == 0` means verification passed.
     ZipStatus tryReadInto(scope ubyte[] dst, out size_t n) nothrow @nogc
     {
         auto ready = data.ready();
@@ -212,7 +219,8 @@ final class EntryCursor
         return ZipStatus.ok;
     }
 
-    /// Throw ZipException for any non-ok status.
+    /// Return the number of decoded bytes written to `dst`, or throw `ZipException`.
+    /// A short read can occur before the end. An empty buffer consumes nothing.
     size_t readInto(scope ubyte[] dst)
     {
         size_t n;
@@ -220,7 +228,7 @@ final class EntryCursor
         return n;
     }
 
-    /// Explicitly consume the remaining bytes, including the integrity check.
+    /// Discard any unread bytes and verify the stream, sizes and CRC.
     void verifyRemaining()
     {
         ubyte[16 * 1024] scratch = void;

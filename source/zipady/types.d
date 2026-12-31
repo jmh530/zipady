@@ -1,9 +1,11 @@
-/// Public metadata and resource policy.
+/// Inspect ZIP entries, set read limits and handle errors.
 module zipady.types;
 
 @safe:
 
-/// Inclusive limits copied by openZip. Set individual fields before opening the file.
+/// Set limits before opening the file. `openZip` copies these values and
+/// allows entries exactly at a limit. Only `maxExpansionRatio` treats
+/// zero as disabling the check.
 struct ZipOptions
 {
     ulong maxEntries = 1_000_000;         /// Index at most one million entries by default.
@@ -31,7 +33,7 @@ enum ZipStatus
     crcMismatch     /// Decoded bytes have the wrong CRC-32.
 }
 
-/// Branch on status. Diagnostic text may change.
+/// Check `status` to decide how to handle a failure. The message can change.
 class ZipException : Exception
 {
     immutable ZipStatus status; /// Reason the operation failed.
@@ -62,7 +64,8 @@ struct ZipHeader
     immutable(ubyte)[] extra;   /// Complete extra fields, including field IDs and lengths.
 }
 
-/// Identity is the object itself. Each open creates distinct entries in directory order.
+/// One entry in the central directory. Compare references with `is`.
+/// Reopening a file creates new entries, even if its contents are unchanged.
 final class ZipEntry
 {
     package this() {}
@@ -81,7 +84,8 @@ final class ZipEntry
     {
         /// Zero-based position in the central directory.
         size_t index() { return ordinal; }
-        /// Central fields as recorded, including size sentinels.
+        /// Directory fields as stored. For ZIP64, use `compressedSize`
+        /// and `uncompressedSize` to get the actual sizes.
         ZipHeader central() { return header; }
         /// Original central name bytes used for lookup.
         immutable(ubyte)[] rawName() { return header.rawName; }
