@@ -18,13 +18,14 @@ output, in-place updates, encryption, other codecs and extraction to disk.
 
 ## Reader improvements
 
-The [lookup benchmark](docs/lookups.md) measures what happens after
-opening a ZIP. The next step is to check how applications use the reader.
+For [five sample application files](docs/applications.md), name lookups
+took less than 2% of Zipady's total time. The next step is to see how
+often a real consumer revisits the same entries in a larger file.
 
-- **Profile applications.** Count how often a program looks up names in
-  each open archive. If those calls account for much of the running time,
+- **Profile a consumer.** Count lookups and repeated reads per open
+  archive. If lookups take a substantial share of the running time,
   compare alternative indexes on [opening time and memory](docs/validation.md#directory-scalability)
-  as well as lookup speed.
+  as well as [lookup speed](docs/lookups.md).
 - **Expand compatibility tests.** Add small samples from applications
   that produce ZIP files with layouts the [existing tests](docs/validation.md#producer-compatibility)
   don't cover. If the original 17 comparison cases and expected results
