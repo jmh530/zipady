@@ -1,5 +1,6 @@
 {
     "name": "zipady",
+    "homepage": "https://github.com/jmh530/zipady",
     "description": "Read selected ZIP and ZIP64 entries from disk with streaming DEFLATE and CRC-32 verification",
     "authors": ["John Michael Hall"],
     "license": "BSL-1.0",

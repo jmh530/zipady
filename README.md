@@ -24,8 +24,10 @@ and prints `Verified 3 bytes` after checking the size and CRC-32.
 
 ### Use Zipady in your own project
 
-If you cloned Zipady next to your DUB project, add
+For a local checkout next to your DUB project, add
 `"zipady": { "path": "../zipady" }` to `dependencies` in your `dub.json`.
+Once [0.1.0](CHANGELOG.md#010) is available in the DUB registry, you
+can use `"zipady": "~>0.1.0"` instead. Both use `import zipady;`.
 
 To start from scratch, create `demo/source` alongside the `zipady` checkout.
 Save this file as `demo/dub.json`.
