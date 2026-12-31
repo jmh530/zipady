@@ -66,7 +66,9 @@ Each open starts at the beginning of the member. You can interleave cursors. Ass
 - Only `EntryCursor` has `verified` and `verifyRemaining()`. The latter discards unread output and finishes verification. A CRC error can still occur after the last positive read.
 - `close()` is idempotent and never drains a cursor. Closing an archive invalidates its cursors. Close the cursors separately to release their native resources. A completed cursor retains its verification result.
 
-After closing the archive, existing entry metadata, previously returned data, `archive.closed`, `archive.comment` and `archive.bytesRead` remain available. The byte counter includes repeated reads of the same file region.
+Closing an archive drops its references to both indexes. Directory operations, including `length` and name lookups, then report `closed`. Existing entry metadata, previously returned data, `archive.closed`, `archive.comment` and `archive.bytesRead` remain available. The byte counter includes repeated reads of the same file region.
+
+Names, comments and extra fields in central records are slices of the directory buffer. Keeping one entry or even a single such slice can keep that buffer alive. To retain just a name, copy it with `entry.rawName.idup` before dropping the entry.
 
 ## Handle failures
 

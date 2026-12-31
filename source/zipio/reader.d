@@ -69,8 +69,13 @@ final class ZipArchive
         assert(compareName(entries[0], 42, entries[2].rawName) < 0);
     }
 
+    /// Release the file and drop both indexes. Saved entries retain their metadata.
     /// All active cursors become unusable. Close those separately to free native state.
-    void close() nothrow @nogc { file.release(); }
+    void close() nothrow @nogc
+    {
+        file.release();
+        ordered = byName = null;
+    }
 
     /// True after close(). The comment and byte counter remain available.
     @property bool closed() const nothrow @nogc { return file.closed; }

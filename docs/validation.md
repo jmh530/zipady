@@ -218,6 +218,10 @@ For a direct comparison, two uninstrumented Windows release builds read the same
 
 The largest improvement was for long shared prefixes. Already sorted input benefited less. On the shuffled 512-byte case, both builds peaked near 79 MiB. Exact memory effects depend on allocator size classes. Repeated lookups and directories dominated by duplicates remain separate workloads.
 
+### Retaining a closed archive
+
+On Windows, a separate check created 100,000 empty Store entries with 16-byte names and a four-byte archive comment. A worker opened and closed the archive, then exited to remove stack references. The main thread retained just the closed archive, collected twice and sampled `GC.stats.usedSize`. DMD and LDC release builds both reported about 25.7 MB at `83d95fb` and about 70 KB after clearing the archive's two index references on close. These are observations of live D heap usage after collection, separate from process peak memory. Keeping entry metadata can still retain the [directory buffer](api.md#read-and-verify).
+
 ## Remaining limits and risks
 
 - Native macOS linking, execution, filesystem behavior and performance remain untested. WSL is the only Linux environment tested. The 17 pinned cases remain unavailable. The [producer samples](#producer-compatibility) cover specific tool versions and options.

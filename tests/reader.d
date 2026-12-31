@@ -172,6 +172,31 @@ private ZipStatus consume(EntryCursor stream, CompressedCursor raw) @safe nothro
 
 @safe unittest
 {
+    auto a = openZip(fixture("mixed"));
+    scope(exit) a.close();
+    const index = a;
+    const entries = index.entries;
+    auto matches = index.findAll("x");
+    auto comment = a.comment;
+    auto before = a.bytesRead;
+    a.close();
+    a.close();
+    assert(index.closed && index.bytesRead == before && index.comment == comment);
+    assert(matches[0] is entries[0] && matches[1] is entries[1]);
+    assert(entries[1].name == "x" && entries[1].central.extra[$ - 1] == 8);
+    assert(entries[1].comment == cast(immutable(ubyte)[]) "note");
+    expect(ZipStatus.closed, { auto n = index.length; });
+    expect(ZipStatus.closed, { auto copy = index.entries; });
+    expect(ZipStatus.closed, { index.entryAt(0); });
+    expect(ZipStatus.closed, { index.find("missing"); });
+    expect(ZipStatus.closed, { index.findAll("x"); });
+    expect(ZipStatus.closed, { index.requireOne("forced"); });
+    expect(ZipStatus.closed, { a.local(entries[1]); });
+    expect(ZipStatus.closed, { a.openCompressed(entries[1]); });
+}
+
+@safe unittest
+{
     auto mixed = openZip(fixture("zip64-descriptors"));
     scope(exit) mixed.close();
     foreach (i, length; [24, 24, 20, 16, 12, 20, 16, 24, 12])
