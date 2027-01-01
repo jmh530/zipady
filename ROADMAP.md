@@ -1,10 +1,25 @@
 # Zipady roadmap
 
 [Zipady 0.1.0](CHANGELOG.md#010) is available on [DUB](https://code.dlang.org/packages/zipady).
-The [lookup benchmark](docs/lookups.md) measures what happens after
-opening a ZIP. The next step is to check how applications use the reader.
+
+## 0.2.0 · Streaming creation and editing
+
+1. Create new seekable files with Store or raw DEFLATE, bounded working
+   memory, ZIP64 promotion and explicit finish, commit and abort.
+2. Rewrite archives in directory order. Copy compressed members, stream
+   replacements and omit entries by index. Keep XML and workbook logic
+   in the caller. See the [writer API and examples](docs/writing.md).
+3. Before tagging, repeat the [writer checks](docs/writing.md#validation)
+   and the reader tests on the release commit. Check independent readers,
+   large ZIP64 cases, working memory and reader performance.
+
+Keep the 0.1 reader API, limits and indexing behavior. Defer nonseekable
+output, in-place updates, encryption, other codecs and extraction to disk.
 
 ## Reader improvements
+
+The [lookup benchmark](docs/lookups.md) measures what happens after
+opening a ZIP. The next step is to check how applications use the reader.
 
 - **Profile applications.** Count how often a program looks up names in
   each open archive. If those calls account for much of the running time,
@@ -17,8 +32,6 @@ opening a ZIP. The next step is to check how applications use the reader.
 - **Try the API in other projects.** Look for places where callers repeat
   work to select entries, reuse buffers or handle errors. Use those examples
   to guide changes to the reader and its documentation.
-
-Writing, editing and extracting files to disk remain outside the reader's scope.
 
 ## Release checks
 

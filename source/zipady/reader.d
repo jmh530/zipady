@@ -198,7 +198,16 @@ final class ZipArchive
     /// Validate the local record and expose the payload without decoding or CRC verification.
     CompressedCursor openCompressed(const ZipEntry e)
     {
-        return new CompressedCursor(file, e, local(e));
+        ZipLocal info;
+        return openCompressedWithLocal(e, info);
+    }
+
+    // Rewriters also need the local metadata. Inspect the header and
+    // descriptor once and bind the cursor to the same validated record.
+    package CompressedCursor openCompressedWithLocal(const ZipEntry e, out ZipLocal info)
+    {
+        info = local(e);
+        return new CompressedCursor(file, e, info);
     }
 
     /// Start an independent decoded stream at the beginning of the entry.

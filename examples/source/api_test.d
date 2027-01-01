@@ -62,7 +62,9 @@ private void checkReader(string path) @safe
     assert(archive.readAllInto(member, buffer[]) == 3);
     assert(buffer[0 .. 3] == output && buffer[3] == 42);
 
-    CompressedCursor raw = archive.openCompressed(member);
+    // Adding an internal overload must not break inferred 0.1 delegates.
+    auto openRaw = &archive.openCompressed;
+    CompressedCursor raw = openRaw(member);
     scope(exit) raw.close();
     EntryCursor decoded = archive.openEntry(member);
     scope(exit) decoded.close();

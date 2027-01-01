@@ -42,7 +42,7 @@ jobs:
         run: |
           "$DC" --version
           dub --version
-      - name: Test the reader offline
+      - name: Test the reader and writer offline
         run: dub test --compiler="$DC" --skip-registry=all
       - name: Test the consumer with separate and combined builds
         working-directory: examples
@@ -64,9 +64,13 @@ jobs:
           build/measure-macos phobos testdata/benchmark.zip
 
       - uses: actions/setup-python@v7
-        if: inputs.large
         with:
           python-version: '3.14'
+      - name: Check writer output with Zipady and Python zipfile
+        run: |
+          mkdir -p build
+          "$DC" -O -release -Isource -i=zipady tests/interop.d examples/source/rewrite.d -of=build/interop.exe
+          python tests/interop.py build/interop.exe ${{ inputs.large && '--large' || '' }}
       - name: Check entry counts, expansion and offsets across ZIP64 boundaries
         if: inputs.large
         run: |

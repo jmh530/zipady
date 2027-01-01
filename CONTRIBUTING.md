@@ -1,6 +1,6 @@
 # Contributing to Zipady
 
-The [roadmap](ROADMAP.md) focuses on reading ZIP and ZIP64 files.
+The [roadmap](ROADMAP.md) covers reading and writing ZIP and ZIP64 files.
 Keep the public API available through `import zipady;` and the library
 free of third-party DUB dependencies. Zipady uses the
 [Boost Software License 1.0](LICENSE).
@@ -54,6 +54,8 @@ example offline with a fresh DUB cache.
 ## Add a regression test
 
 Put ZIP format and cursor tests in [tests/reader.d](tests/reader.d).
+Use [tests/writer.d](tests/writer.d) for creation and editing, and
+[check the output independently](docs/writing.md#validation) with Python.
 For a malformed file, check **when** the error occurs as well as the
 [status](docs/api.md#handle-failures). For example, a ZIP with a bad
 CRC can open successfully and return every byte before verification

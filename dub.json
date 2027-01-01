@@ -1,13 +1,13 @@
 {
     "name": "zipady",
     "homepage": "https://github.com/jmh530/zipady",
-    "description": "Read selected ZIP and ZIP64 entries from disk with streaming DEFLATE and CRC-32 verification",
+    "description": "Read and write ZIP and ZIP64 files with Store, DEFLATE and CRC-32",
     "authors": ["John Michael Hall"],
     "license": "BSL-1.0",
     "importPaths": ["source"],
     "targetType": "library",
     "configurations": [
         { "name": "library" },
-        { "name": "unittest", "sourceFiles": ["tests/reader.d"] }
+        { "name": "unittest", "sourceFiles": ["tests/reader.d", "tests/writer.d"] }
     ]
 }
