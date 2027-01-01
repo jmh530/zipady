@@ -120,12 +120,14 @@ dub test --compiler=dmd --skip-registry=all
 dub test --compiler=ldc2 --skip-registry=all
 ```
 
-In a separate check, the [interoperability driver](../tests/interop.d)
-copied each sample with `copyCompressed`. Python's
-[`compare` function](../tests/interop.py) confirmed that all 102 entries
-kept their order, names, compressed payloads and decoded contents.
-This check covers ZIP records. The files were not opened in their
-respective applications.
+The [writer interoperability tests](writing.md#validation) also copy
+each sample with `copyCompressed`. [Python](../tests/interop.py) checks
+all 102 entries for the same order, names, metadata, compressed payloads
+and decoded contents. In a separate rewrite of `rain.xlsx`, the test
+changes B2 in the summary sheet from 2892 to 2893. It checks the new
+sheet against the replacement bytes and compares the other 41 payloads
+byte for byte, both compressed and decoded. These tests run in CI
+without launching the applications.
 
 To reproduce the measurements, create `build` in the repository root.
 Use LDC 1.43.0 and Python 3.9 or newer. These runs used Python 3.14.7

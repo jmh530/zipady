@@ -1,7 +1,7 @@
 # Writing and editing ZIP files
 
-The development version adds `createZip` and `ZipWriter` to `import zipady;`.
-Use a [local dependency](../README.md#developing-zipady) until 0.2.0 ships.
+Zipady 0.2.0 adds `createZip` and `ZipWriter` to `import zipady;`.
+See the [standalone example](../README.md#create-a-zip-file) for setup.
 All examples take a **new destination path**. Use one writer per file and
 one thread per writer.
 
@@ -195,7 +195,9 @@ python tools/measure_write.py build/measure-write.exe
 
 The driver reopens every output with Zipady and verifies decoded data.
 Python independently checks the ZIPs by directory position and compares
-compressed slices at offsets parsed from the local headers. The D tests
+compressed slices at offsets parsed from the local headers. The ordinary
+run includes copies of [five application files](applications.md#run-the-checks)
+and a rewrite that replaces one worksheet in `rain.xlsx`. The D tests
 also cover all four descriptor layouts, legacy name bytes, aborts, bad
 CRC propagation and injected write, seek and close errors.
 

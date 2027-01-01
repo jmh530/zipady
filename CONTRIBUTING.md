@@ -7,7 +7,7 @@ free of third-party DUB dependencies. Zipady uses the
 
 ## Run the offline tests
 
-From the repository root, run the reader tests and the example
+From the repository root, run the reader and writer tests and the example
 application with DMD. To repeat with LDC, replace `--compiler=dmd` with
 `--compiler=ldc2`. You need DUB and a 64-bit D compiler. The ordinary
 tests use the ZIP files in the checkout.
@@ -32,10 +32,10 @@ compressed bytes and verifies 140,000 decoded bytes. See the
 [tested versions and Windows cache advice](docs/validation.md#reproduce-the-checks)
 if the build fails.
 
-## Check the packaged example
+## Check the packaged examples
 
 After committing a change to the package or the
-[standalone example](README.md#use-zipady-in-your-own-project), you can
+[standalone examples](README.md#use-zipady-in-your-own-project), you can
 check the exact code a reader would copy from the README. These commands
 also require Git and Python 3.9 or newer.
 
@@ -46,10 +46,11 @@ python tools/check_package.py --compiler=ldc2
 
 The [script](tools/check_package.py) prints the commit it tests.
 It exports `HEAD` with `git archive`, so uncommitted changes are excluded.
-It uses the README program and manifest with the [local path dependency](README.md#developing-zipady)
-in place of the published version. It copies the sample ZIP from the
-export, checks the sources, dependencies and license, then runs the
-example offline with a fresh DUB cache.
+It uses the README manifest with the [local path dependency](README.md#developing-zipady)
+in place of the published version. It checks the sources, dependencies
+and license, then runs both examples offline with a fresh DUB cache.
+The reader checks the bundled sample. Python's `zipfile` checks the
+archive created by the writer.
 
 ## Add a regression test
 

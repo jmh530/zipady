@@ -2,23 +2,23 @@
 
 [![DUB version](https://img.shields.io/dub/v/zipady.svg)](https://code.dlang.org/packages/zipady)
 
-Zipady reads ZIP and ZIP64 files in D. You can load one entry into a D
-array or stream it through a buffer without decompressing the other
-entries. Zipady uses Phobos and has no third-party DUB dependencies.
+Zipady reads and writes ZIP and ZIP64 files in D. You can read one entry
+without decompressing the others, stream data into a new archive or
+replace an entry while copying the other compressed payloads unchanged.
+Zipady uses Phobos and has no third-party DUB dependencies.
 
 Zipady supports single-disk archives with unencrypted
 entries stored without compression (Store) or compressed with DEFLATE.
 It doesn't extract files to disk.
 
-**In development for 0.2.0** · [Create or rewrite an archive](docs/writing.md)
-with streaming writes and byte-for-byte compressed copies. Use a
-[local path dependency](#developing-zipady) for these APIs. The published
-0.1.0 examples below work with the reader alone.
+Writing requires Zipady 0.2.0 or later. If your DUB registry still lists
+0.1.0, use a [local path dependency](#developing-zipady) to try the
+writer. The [reader examples](#read-one-member) also work with 0.1.0.
 
 ## Read one member
 
 To use [Zipady from DUB](https://code.dlang.org/packages/zipady), add
-`"zipady": "~>0.1.0"` to `dependencies` in your project's `dub.json`
+`"zipady": "~>0.2.0"` to `dependencies` in your project's `dub.json`
 and use `import zipady;` in your D code. You'll need a 64-bit D compiler.
 
 ### Use Zipady in your own project
@@ -30,7 +30,7 @@ as `demo/mixed.zip` and the following file as `demo/dub.json`.
 ```json
 {
     "name": "demo",
-    "dependencies": { "zipady": "~>0.1.0" }
+    "dependencies": { "zipady": "~>0.2.0" }
 }
 ```
 
@@ -96,6 +96,40 @@ zero.** A short read can happen before the end. Closing the cursor early
 skips any remaining checks. The default [size and expansion limits](docs/api.md#resource-limits)
 still apply when you stream an entry.
 
+## Create a ZIP file
+
+In the [demo project](#use-zipady-in-your-own-project), replace
+`source/app.d` with this program. Choose a new output path. Zipady
+refuses to overwrite an existing file.
+
+```d
+import zipady;
+import std.exception : enforce;
+import std.string : representation;
+
+void main(string[] args) @safe
+{
+    enforce(args.length == 2, "Pass a new ZIP file path");
+    auto writer = createZip(args[1]);
+    scope(exit) writer.abort();
+
+    writer.add("hello.txt", "Hello!\n".representation);
+    writer.commit();
+}
+```
+
+```sh
+dub run -- hello.zip
+```
+
+`commit` finishes the ZIP directory and closes the file. After a successful
+commit, `abort` does nothing. If the function exits early, `abort` closes
+the incomplete file. Discard that file before trying again.
+
+The [writer guide](docs/writing.md) shows how to [stream a large entry](docs/writing.md#stream-a-large-member)
+or [replace one member](docs/writing.md#replace-one-member) in a new archive.
+Copying a compressed payload skips CRC verification.
+
 ## Using Zipady
 
 Keep the ZIP file unchanged while it's open and use each archive from
@@ -123,12 +157,12 @@ dub run --skip-registry=all -- ../testdata/mixed.zip forced
 ```
 
 The example prints `Verified 3 bytes`. To use this checkout in the demo,
-put `demo` and `zipady` side by side and replace `"zipady": "~>0.1.0"`
+put `demo` and `zipady` side by side and replace `"zipady": "~>0.2.0"`
 with `"zipady": { "path": "../zipady" }` in `demo/dub.json`.
 
 Run `dub test --skip-registry=all` from the repository root for the
-offline tests. We tested DMD 2.114.0 and LDC 1.43.0 on 64-bit Linux
-and Windows, and LDC 1.43.0 on Apple silicon. The [validation report](docs/validation.md)
+offline tests. See the [writer checks](docs/writing.md#validation) for
+interoperability tests and benchmarks. The [0.1.0 reader report](docs/validation.md)
 covers [manual macOS and ZIP64 checks](docs/validation.md#github-actions),
 [known limitations](docs/validation.md#remaining-limits-and-risks) and
 [performance compared with `std.zip`](docs/validation.md#selective-io-and-memory).

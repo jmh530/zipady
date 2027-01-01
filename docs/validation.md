@@ -53,7 +53,7 @@ x86-64 and used DUB 1.42.0. LDC used the DMD 2.113.0 frontend and LLVM 22.1.8.
 
 The ordinary tests run offline with DUB and a 64-bit D compiler.
 Python is used for fixture generation, measurements and the optional
-[package check](../CONTRIBUTING.md#check-the-packaged-example).
+[package check](../CONTRIBUTING.md#check-the-packaged-examples).
 Windows used Python 3.14.7 and WSL used 3.10.6.
 
 ### Reproduce the checks
