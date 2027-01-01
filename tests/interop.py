@@ -13,20 +13,53 @@ def raw(path, entry):
         f.seek(entry.header_offset + 26)
         name, extra = struct.unpack("<HH", f.read(4))
         f.seek(name + extra, 1)
-        return f.read(entry.compress_size)
+        payload = f.read(entry.compress_size)
+        assert len(payload) == entry.compress_size, entry.filename
+        return payload
 
 
 def compare(original, result, target=None, contents=None):
     with zipfile.ZipFile(original) as a, zipfile.ZipFile(result) as b:
         assert a.namelist() == b.namelist() and a.comment == b.comment
+        if target is not None:
+            assert 0 <= target < len(a.infolist())
         for i, (left, right) in enumerate(zip(a.infolist(), b.infolist())):
+            label = f"{original.name} entry {i} ({left.filename})"
             for attr in ("comment", "internal_attr", "external_attr", "date_time", "compress_type"):
-                assert getattr(left, attr) == getattr(right, attr)
+                assert getattr(left, attr) == getattr(right, attr), f"{label}: {attr}"
             if i == target:
-                assert b.read(right) == contents
+                assert b.read(right) == contents, f"{label}: replacement"
             else:
-                assert raw(original, left) == raw(result, right)
-                assert a.read(left) == b.read(right)
+                assert raw(original, left) == raw(result, right), f"{label}: compressed bytes"
+                assert a.read(left) == b.read(right), f"{label}: decoded bytes"
+
+
+def check_applications(run, work):
+    samples = Path("testdata/applications")
+    for name in ("rain.xlsx", "notes.docx", "stations.ods", "notes.epub", "stations.jar"):
+        source = samples / name
+        copied = work / name
+        run("copy", copied, source)
+        compare(source, copied)
+
+    # Edit a known cell in this fixture. The ZIP API only sees a byte stream.
+    workbook = samples / "rain.xlsx"
+    sheet = "xl/worksheets/sheet1.xml"
+    with zipfile.ZipFile(workbook) as archive:
+        names = archive.namelist()
+        assert names.count(sheet) == 1
+        index = names.index(sheet)
+        original = archive.read(sheet)
+    cell = b'<c r="B2"><v>2892</v></c>'
+    assert original.count(cell) == 1, "Expected the original B2 value in the summary sheet"
+    updated = original.replace(cell, b'<c r="B2"><v>2893</v></c>')
+    replacement = work / "summary.xml"
+    replacement.write_bytes(updated)
+    edited = work / "edited.xlsx"
+    run("replace", edited, workbook, str(index), replacement)
+    compare(workbook, edited, index, updated)
+    print(f"application copies and worksheet replacement OK ({len(names) - 1} untouched parts)",
+          flush=True)
 
 
 def check(binary, work, large):
@@ -65,6 +98,7 @@ def check(binary, work, large):
         run("copy", copied, source)
         compare(source, copied)
     print("creation, aliases, replacement and compressed copies OK", flush=True)
+    check_applications(run, work)
 
     if not large:
         return
