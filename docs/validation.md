@@ -11,7 +11,7 @@ specifically to exercise errors and size limits. The original set of
 [Run the tests](#environment-and-results) · [ZIP compatibility](#producer-compatibility) ·
 [GitHub Actions](#github-actions) · [ZIP64 boundaries](#opt-in-boundary-checks) ·
 [Compare with `std.zip`](#selective-io-and-memory) · [Directory size](#directory-scalability) ·
-[Repeated lookups](lookups.md) ·
+[Repeated lookups](lookups.md) · [Application files](applications.md) ·
 [Reader decisions](#reader-decisions) · [Limitations](#remaining-limits-and-risks)
 
 ## Environment and results

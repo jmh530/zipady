@@ -2,7 +2,7 @@
 module measure;
 
 import zipady;
-import std.zip : PhobosZip = ZipArchive;
+import std.zip : PhobosZip = ZipArchive, ArchiveMember;
 import std.file : read;
 import std.bitmanip : littleEndianToNative;
 import std.digest.crc : CRC32;
@@ -65,6 +65,14 @@ else
 
 void main(string[] args)
 {
+    if (args.length > 4 && args[3] == "--parts")
+    {
+        enforce(args.length >= 6, "measure zipady|phobos ARCHIVE --parts REQUIRED... ABSENT");
+        if (args[1] == "zipady")
+            return measureParts!true(args[2], args[4 .. $]);
+        enforce(args[1] == "phobos");
+        return measureParts!false(args[2], args[4 .. $]);
+    }
     enforce(args.length == 3 || args.length == 4, "measure zipady|phobos ARCHIVE [LOOKUP_KEY]");
     if (args[1] == "write")
     {
@@ -94,15 +102,90 @@ void main(string[] args)
         auto archive = new PhobosZip(input);
         auto member = archive.directory["selected"];
         expected = member.crc32;
-        auto size = member.expandedSize;
-        output = archive.expand(member);
-        CRC32 crc;
-        crc.put(output);
-        enforce(output.length == size && littleEndianToNative!uint(crc.finish()) == expected);
+        output = verified(archive, member);
     }
     clock.stop();
     writefln("%s,%s,%s,%s,%s", bytes, peakBytes(), clock.peek.total!"usecs",
         output.length, expected);
+}
+
+private ubyte[] verified(PhobosZip archive, ArchiveMember member)
+{
+    // Save the central values before expand reads the local header.
+    auto size = member.expandedSize;
+    auto expected = member.crc32;
+    auto output = archive.expand(member);
+    CRC32 crc;
+    crc.put(output);
+    enforce(output.length == size && littleEndianToNative!uint(crc.finish()) == expected);
+    return output;
+}
+
+// The Python driver supplies unique names and one absent optional part last.
+private void measureParts(bool useZipady)(string path, string[] names)
+{
+    import std.digest : toHexString;
+    import std.digest.sha : sha256Of;
+
+    static if (useZipady) alias Entry = ZipEntry;
+    else alias Entry = ArchiveMember;
+    auto selected = new Entry[names.length];
+    auto outputs = new ubyte[][](names.length - 1);
+    auto clock = StopWatch(AutoStart.yes);
+    static if (useZipady)
+    {
+        auto archive = openZip(path);
+        Entry lookup(string name) { return archive.find(name); }
+    }
+    else
+    {
+        auto input = read(path);
+        auto archive = new PhobosZip(input);
+        auto directory = archive.directory;
+        Entry lookup(string name)
+        {
+            auto value = name in directory;
+            return value ? *value : null;
+        }
+    }
+    static if (useZipady) scope(exit) archive.close();
+    auto opened = clock.peek.total!"nsecs";
+    foreach (i, name; names)
+        selected[i] = lookup(name);
+    auto found = clock.peek.total!"nsecs";
+    enforce(selected[$ - 1] is null, "Unexpected optional part");
+    foreach (i, ref output; outputs)
+    {
+        auto entry = selected[i];
+        enforce(entry !is null, names[i]);
+        static if (useZipady) output = archive.readAll(entry);
+        else output = verified(archive, entry);
+    }
+    clock.stop();
+    auto elapsed = clock.peek.total!"nsecs";
+    auto peak = peakBytes();
+    static if (useZipady) auto bytes = archive.bytesRead;
+    else auto bytes = input.length;
+
+    // Keep the artificial repetition out of the one-pass time and peak.
+    enum passes = 10_000;
+    ulong expected, sum;
+    foreach (entry; selected)
+        if (entry !is null) expected += entry.index + 1;
+    auto hot = StopWatch(AutoStart.yes);
+    foreach (_; 0 .. passes)
+        foreach (name; names)
+        {
+            auto entry = lookup(name);
+            if (entry !is null) sum += entry.index + 1;
+        }
+    hot.stop();
+    enforce(sum == expected * passes, "Repeated lookup mismatch");
+    static if (useZipady) enforce(bytes == archive.bytesRead);
+    writefln("%s,%s,%s,%s,%s,%s,%s", bytes, peak, opened, found - opened,
+        elapsed - found, elapsed, hot.peek.total!"nsecs" / (passes * names.length));
+    foreach (i, output; outputs)
+        writefln("%s,%s,%s", selected[i].index, output.length, toHexString(sha256Of(output)));
 }
 
 // Include opening and one lookup. Neither reader expands any member.

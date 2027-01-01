@@ -75,6 +75,9 @@ code. Native zlib allocations are separate.
 - **Files from other ZIP tools.** Use the [producer instructions](docs/validation.md#recreate-the-samples).
   Keep the output exactly as the tool wrote it so tests exercise the
   original record layout.
+- **Application files.** Follow the [sample generator instructions](docs/applications.md#recreate-the-samples)
+  for XLSX, DOCX, ODS, EPUB and JAR files. Use original content and
+  check the metadata for private information before committing.
 - **Large ZIP64 cases.** Keep generated archives out of Git. Run the
   [opt-in checks](docs/validation.md#opt-in-boundary-checks) for counts
   around 65,535, offsets beyond 4 GiB and expansion beyond 4 GiB.

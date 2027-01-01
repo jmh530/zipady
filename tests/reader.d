@@ -8,6 +8,39 @@ import std.exception : assertThrown;
 
 private string fixture(string label) @safe { return "testdata/" ~ label ~ ".zip"; }
 
+// These application files have unique ASCII names. Match every member by
+// name and position, including empty directory records in the EPUB and JAR.
+unittest
+{
+    import std.file : read;
+    import std.zip : PhobosZip = ZipArchive;
+
+    void check(string file, size_t count, string required)
+    {
+        auto path = "testdata/applications/" ~ file;
+        auto expected = new PhobosZip(read(path));
+        auto archive = openZip(path);
+        scope(exit) archive.close();
+        assert(archive.length == count && expected.directory.length == count, file);
+        assert(archive.requireOne(required).uncompressedSize > 0, file);
+        foreach (i, entry; archive.entries)
+        {
+            auto member = expected.directory[entry.name];
+            assert(member.index == i && entry.index == i, entry.name);
+            // Phobos expand can replace the central CRC with a local zero.
+            assert(entry.crc32 == member.crc32, entry.name);
+            assert(entry.uncompressedSize == member.expandedSize, entry.name);
+            assert(archive.readAll(entry) == expected.expand(member), entry.name);
+        }
+    }
+
+    check("rain.xlsx", 42, "xl/worksheets/sheet1.xml");
+    check("notes.docx", 11, "word/document.xml");
+    check("stations.ods", 5, "content.xml");
+    check("notes.epub", 9, "content.opf");
+    check("stations.jar", 35, "META-INF/MANIFEST.MF");
+}
+
 // Independent producer output. These archives put the local records in
 // directory order without padding. Check each boundary against the file.
 unittest
