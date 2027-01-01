@@ -1,7 +1,8 @@
-/// Create a single-disk archive.
+/// Create a single-disk archive or rewrite selected entries to a new file.
 module zipady.writer;
 
 import zipady.types;
+import zipady.reader : ZipArchive;
 import zipady.output : Output;
 import zipady.records : Member, endRecords;
 import std.algorithm.comparison : min;
@@ -21,7 +22,7 @@ enum ZipMethod : ushort
 }
 
 /// Exclusively create a new file. Existing destinations, including source
-/// aliases, fail with ZipStatus.io.
+/// aliases, fail with ZipStatus.io. Pass source.comment when rewriting.
 ZipWriter createZip(string path, immutable(ubyte)[] comment = null)
 {
     return new ZipWriter(path, comment);
@@ -148,6 +149,19 @@ final class ZipWriter
         start(method, level);
     }
 
+    /// Start new contents with the source member's name, method and
+    /// transferable metadata. Does not read or verify the old payload.
+    void beginReplacement(ZipArchive source, const ZipEntry entry, int level = -1)
+    {
+        scope(failure) release();
+        requireState(false);
+        check(source !is null, "Missing source archive");
+        member = Member.init;
+        member.inheritMetadata(entry, source.local(entry), true);
+        member.header.flags &= ~6; // old DEFLATE tuning bits
+        start(cast(ZipMethod) entry.method, level);
+    }
+
     private void start(ZipMethod method, int level)
     {
         check(method == ZipMethod.store || method == ZipMethod.deflate,
@@ -218,6 +232,28 @@ final class ZipWriter
         ++count;
         member = Member.init;
         active = false;
+    }
+
+    /// Copy one compressed payload exactly, trusting the source sizes and CRC.
+    /// To verify first, call verifyRemaining on a decoded cursor and close it.
+    void copyCompressed(ZipArchive source, const ZipEntry entry)
+    {
+        scope(failure) release();
+        requireState(false);
+        check(source !is null, "Missing source archive");
+        ZipLocal local;
+        auto raw = source.openCompressedWithLocal(entry, local);
+        scope(exit) raw.close();
+        member.inheritMetadata(entry, local, false);
+        member.offset = file.tell;
+        file.put(member.localHeader(false));
+        while (true)
+        {
+            auto n = raw.readInto(buffer);
+            if (!n) break;
+            file.put(buffer[0 .. n]);
+        }
+        record();
     }
 
     /// Write the directory, end records and comment, then check close.

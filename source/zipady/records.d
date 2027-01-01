@@ -26,6 +26,39 @@ private void wide(ref Buffer b, ulong value)
     b.put(nativeToLittleEndian(value)[]);
 }
 
+// The reader already checked every field length. Opaque fields may refer
+// to the payload, so carry those only when the payload itself is unchanged.
+private Bytes retained(Bytes extra, bool replacing)
+{
+    ubyte[] result;
+    while (extra.length)
+    {
+        ushort id = extra[0] | (extra[1] << 8);
+        size_t end = 4 + extra[2] + (extra[3] << 8);
+        auto field = extra[0 .. end];
+        extra = extra[end .. $];
+        switch (id)
+        {
+            case 1:      // ZIP64
+            case 0xd935: // alignment
+            case 0xa11e: // alignment
+                continue;
+            case 0x000a: // NTFS
+            case 0x5455: // extended timestamp
+            case 0x5855: // Unix
+            case 0x7855:
+            case 0x7875:
+            case 0x7075: // Unicode path
+            case 0x6375: // Unicode comment
+                break;
+            default:
+                if (replacing) continue;
+        }
+        result ~= field;
+    }
+    return result.idup;
+}
+
 package struct Member
 {
     ZipHeader header;
@@ -34,6 +67,25 @@ package struct Member
     ushort madeBy = 20, internalAttrs;
     uint externalAttrs;
     ulong offset, compressed, expanded;
+
+    void inheritMetadata(const ZipEntry e, ZipLocal local, bool replacing)
+    {
+        header = e.central;
+        header.flags &= ~8; // no data descriptor
+        header.extra = retained(header.extra, replacing);
+        localExtra = retained(local.header.extra, replacing);
+        localDate = local.header.modDate;
+        localTime = local.header.modTime;
+        comment = e.comment;
+        madeBy = e.versionMadeBy;
+        internalAttrs = e.internalAttributes;
+        externalAttrs = e.externalAttributes;
+        if (!replacing)
+        {
+            compressed = e.compressedSize;
+            expanded = e.uncompressedSize;
+        }
+    }
 
     @property bool large() const { return expanded >= uint.max || compressed >= uint.max; }
 

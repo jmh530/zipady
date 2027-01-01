@@ -3,7 +3,7 @@ Read and write entries in local ZIP and ZIP64 files.
 
 Call $(LINK2 writer.html#createZip, createZip) to create a new file.
 Add bytes with `add`, stream a member with `beginEntry`, `write` and
-`finishEntry`.
+`finishEntry`, or use `copyCompressed` to transfer an existing payload.
 Only `commit` completes the archive. Use `scope(exit)` to call `abort`.
 
 Call $(LINK2 reader.html#openZip, openZip) with a path and optional
@@ -25,7 +25,7 @@ Keep the file unchanged while it is open. Close each cursor before
 closing the archive. Closing a cursor early skips any pending checks.
 
 See_Also:
-$(LINK2 writer.html#ZipWriter, Creating archives) ·
+$(LINK2 writer.html#ZipWriter, Writing and rewriting) ·
 $(LINK2 reader.html#ZipArchive, Archive operations) ·
 $(LINK2 types.html#ZipEntry, Entry metadata) ·
 $(LINK2 cursor.html#EntryCursor, Decoded reads) ·
