@@ -1,4 +1,4 @@
-/// One process per sample. Compare either verified output or directory lookup.
+/// One process per sample. Measure reads, directory lookup or streaming writes.
 module measure;
 
 import zipady;
@@ -66,6 +66,11 @@ else
 void main(string[] args)
 {
     enforce(args.length == 3 || args.length == 4, "measure zipady|phobos ARCHIVE [LOOKUP_KEY]");
+    if (args[1] == "write")
+    {
+        enforce(args.length == 4, "measure write ARCHIVE MiB");
+        return measureWrite(args[2], args[3]);
+    }
     if (args.length == 4)
         return measureDirectory(args[1], args[2], args[3]);
     ulong bytes;
@@ -124,4 +129,22 @@ private void measureDirectory(string reader, string path, string key)
     }
     clock.stop();
     writefln("%s,%s,%s,%s,%s", bytes, peakBytes(), clock.peek.total!"usecs", count, ordinal);
+}
+
+private void measureWrite(string path, string size)
+{
+    import std.conv : to;
+    import std.file : getSize;
+    auto mib = size.to!uint;
+    auto block = new ubyte[65536];
+    foreach (i, ref b; block) b = cast(ubyte) i;
+    auto clock = StopWatch(AutoStart.yes);
+    auto writer = createZip(path);
+    scope(exit) writer.abort();
+    writer.beginEntry("data");
+    foreach (i; 0 .. mib * 16UL) writer.write(block);
+    writer.finishEntry();
+    writer.commit();
+    clock.stop();
+    writefln("%s,%s,%s", getSize(path), peakBytes(), clock.peek.total!"usecs");
 }
