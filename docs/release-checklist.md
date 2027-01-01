@@ -13,10 +13,11 @@ lists earlier results.
   Confirm that the library has no third-party DUB dependencies and that
   its build excludes the test modules. Check that the README dependency
   accepts the intended version.
-- [ ] Compare the [changelog](../CHANGELOG.md) and [reader API](api.md)
-  with the code. Check the default limits, duplicate names, cursor
-  lifetimes, late CRC failures and the distinction between raw reads
-  and verified output.
+- [ ] Compare the [changelog](../CHANGELOG.md), [reader API](api.md)
+  and [writer guide](writing.md) with the code. Check the default limits,
+  duplicate names, cursor lifetimes, late CRC failures and the distinction
+  between raw reads and verified output. Check the writer's destination
+  rules, completion and abort behavior, and what a rewrite preserves.
 - [ ] Finish the release edits. Confirm `git status --short` is empty
   and record the full commit ID from `git rev-parse HEAD`.
 
@@ -25,8 +26,9 @@ lists earlier results.
 Check the commit ID on every run. If you change the candidate, repeat
 these checks on the new commit.
 
-- [ ] Run the [packaged example](../CONTRIBUTING.md#check-the-packaged-example)
-  with DMD and LDC. Check the commit ID printed by the script.
+- [ ] Run the [packaged examples](../CONTRIBUTING.md#check-the-packaged-examples)
+  with DMD and LDC. Check the commit ID printed by the script and
+  confirm both the reader output and the archive created by the writer.
 - [ ] Confirm all four Linux and Windows jobs passed in
   [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml).
   Each job tests the reader, writer and both application build modes,
@@ -64,5 +66,6 @@ The maintainer decides whether to tag and publish the release.
 - [ ] Check the version listed on [DUB](https://code.dlang.org/packages/zipady).
   Run the [README project](../README.md#use-zipady-in-your-own-project)
   with a fresh DUB cache and no existing `dub.selections.json`. Check the
-  selected version and the program output. The offline package check uses
-  a local path and cannot verify the public download.
+  selected version, the reader output and the [writer example](../README.md#create-a-zip-file).
+  The offline package check uses a local path and cannot verify the
+  public download.

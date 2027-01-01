@@ -1,20 +1,22 @@
 # Zipady roadmap
 
-[Zipady 0.1.0](CHANGELOG.md#010) is available on [DUB](https://code.dlang.org/packages/zipady).
+[Zipady 0.2.0](CHANGELOG.md#020) adds [streaming writes and archive
+rewrites](docs/writing.md) while keeping the 0.1 reader API and limits.
 
-## 0.2.0 · Streaming creation and editing
+## Next application check
 
-1. Create new seekable files with Store or raw DEFLATE, bounded working
-   memory, ZIP64 promotion and explicit finish, commit and abort.
-2. Rewrite archives in directory order. Copy compressed members, stream
-   replacements and omit entries by index. Keep XML and workbook logic
-   in the caller. See the [writer API and examples](docs/writing.md).
-3. Before tagging, repeat the [writer checks](docs/writing.md#validation)
-   and the reader tests on the release commit. Check independent readers,
-   large ZIP64 cases, working memory and reader performance.
+Use a D workbook library to stream one million worksheet rows and
+replace one sheet in an unsigned XLSX file. Keep XML and workbook logic
+in that library. Measure rows per second, peak memory, temporary disk
+use, repeated reads and name lookups. Compare the untouched compressed
+payloads byte for byte and open the result in Excel with alerts enabled.
 
-Keep the 0.1 reader API, limits and indexing behavior. Defer nonseekable
-output, in-place updates, encryption, other codecs and extraction to disk.
+The [writer checks](docs/writing.md#validation) used one million short
+writes and a separate small workbook. They leave the cost of reading
+and writing a million actual rows open.
+
+Nonseekable output, in-place updates, encryption, other codecs and
+extraction to disk remain deferred.
 
 ## Reader improvements
 

@@ -1,7 +1,7 @@
 # Writing and editing ZIP files
 
-The development version adds `createZip` and `ZipWriter` to `import zipady;`.
-Use a [local dependency](../README.md#developing-zipady) until 0.2.0 ships.
+Zipady 0.2.0 adds `createZip` and `ZipWriter` to `import zipady;`.
+See the [standalone example](../README.md#create-a-zip-file) for setup.
 All examples take a **new destination path**. Use one writer per file and
 one thread per writer.
 

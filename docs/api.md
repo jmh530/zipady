@@ -317,4 +317,4 @@ created the archive or whether someone deliberately altered it.
 
 Run `dub build --build=docs --skip-registry=all` from the repository
 root. Open `docs/package.html` in a browser and follow the links to
-the archive, entry and cursor declarations.
+the archive, entry, cursor and writer declarations.

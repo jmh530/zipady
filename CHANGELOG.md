@@ -1,12 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+Zipady can now write archives and replace selected entries in a new file.
+The 0.1 reader API and its default limits are unchanged.
+
+### Added
 
 - [Create a new ZIP or ZIP64 file](docs/writing.md) with Store or raw
   DEFLATE. Stream borrowed chunks, finish each entry and explicitly
   commit or abort the archive.
-- Rewrite to a new path using `copyCompressed` and `beginReplacement`.
-  Select duplicates by identity or index. Raw copies trust the source CRC.
+- [Rewrite an archive](docs/writing.md#replace-one-member) using
+  `copyCompressed` and `beginReplacement`. Select duplicates by identity
+  or index. Raw copies trust the source CRC.
+
+The writer requires a new, seekable file. It refuses to overwrite an
+existing path. Rewriting can invalidate signatures, so use unsigned
+archives. Review [what a rewrite preserves](docs/writing.md#verification-and-preservation)
+before copying application files.
 
 ## 0.1.0
 
