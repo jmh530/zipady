@@ -6,9 +6,14 @@ Zipady reads ZIP and ZIP64 files in D. You can load one entry into a D
 array or stream it through a buffer without decompressing the other
 entries. Zipady uses Phobos and has no third-party DUB dependencies.
 
-Zipady is a reader for single-disk archives. It supports unencrypted
+Zipady supports single-disk archives with unencrypted
 entries stored without compression (Store) or compressed with DEFLATE.
-It doesn't write or edit archives or extract files to disk.
+It doesn't extract files to disk.
+
+**In development for 0.2.0** · [Create or rewrite an archive](docs/writing.md)
+with streaming writes and byte-for-byte compressed copies. Use a
+[local path dependency](#developing-zipady) for these APIs. The published
+0.1.0 examples below work with the reader alone.
 
 ## Read one member
 

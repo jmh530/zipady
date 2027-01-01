@@ -1,5 +1,7 @@
 # Zipady reader API
 
+For creation, copying and replacement, see the [writer guide](writing.md).
+
 Use `import zipady;` for the types and functions below. To try the examples,
 start with the [demo project](../README.md#use-zipady-in-your-own-project)
 and the [sample archive](../testdata/mixed.zip).

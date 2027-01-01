@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- [Create a new ZIP or ZIP64 file](docs/writing.md) with Store or raw
+  DEFLATE. Stream borrowed chunks, finish each entry and explicitly
+  commit or abort the archive.
+- Rewrite to a new path using `copyCompressed` and `beginReplacement`.
+  Select duplicates by identity or index. Raw copies trust the source CRC.
+
 ## 0.1.0
 
 Released on 2026-12-31. [GitHub release](https://github.com/jmh530/zipady/releases/tag/v0.1.0) · [DUB package](https://code.dlang.org/packages/zipady)

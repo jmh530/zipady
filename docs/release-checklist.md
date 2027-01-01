@@ -29,8 +29,9 @@ these checks on the new commit.
   with DMD and LDC. Check the commit ID printed by the script.
 - [ ] Confirm all four Linux and Windows jobs passed in
   [Reader CI](https://github.com/jmh530/zipady/actions/workflows/ci.yml).
-  Each job tests the reader and both application build modes, then runs
-  the release examples. You can [repeat the checks locally](../CONTRIBUTING.md#run-the-offline-tests).
+  Each job tests the reader, writer and both application build modes,
+  runs the release examples and checks writer output with Python.
+  You can [repeat the checks locally](../CONTRIBUTING.md#run-the-offline-tests).
 - [ ] **Run macOS manually before release.** In Reader CI, select
   **Run workflow**, choose the candidate branch and check **Run macOS only**.
   Confirm the LDC job passed on Apple silicon. Allow time for the runner
@@ -42,7 +43,9 @@ these checks on the new commit.
   To cover all three, enable **Include large ZIP64 tests** in two manual
   runs. Leave **Run macOS only** off for Linux and Windows and turn it
   on for the macOS run. Check entry counts, sparse offsets and streamed
-  expansion separately.
+  expansion separately. The writer's offset case writes over 4 GiB.
+- [ ] Run the [writer memory and throughput benchmark](writing.md#validation)
+  separately and record the compiler, OS and commit.
 - [ ] If the 17 original ZIP files and expected results are available,
   record each outcome separately from the checked-in samples. Otherwise
   mark those cases unavailable.
