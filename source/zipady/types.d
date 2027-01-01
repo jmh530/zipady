@@ -20,7 +20,7 @@ enum ZipStatus
 {
     ok,             /// Successful read, including EOF and empty requests.
     closed,         /// Archive or cursor closed.
-    io,             /// File open, size or positioned read failed.
+    io,             /// Open, size, read, write, seek or output close failed.
     invalid,        /// Invalid path or inconsistent archive structure.
     unsupported,    /// Unsupported disk layout, method or flags.
     limit,          /// A resource limit would be exceeded.
@@ -28,7 +28,7 @@ enum ZipStatus
     ambiguous,      /// Multiple entries match a single-entry lookup.
     stale,          /// Null entry or entry from another snapshot.
     bufferTooSmall, /// readAllInto needs a larger destination.
-    deflate,        /// Raw inflate failed to initialize or complete.
+    deflate,        /// Raw DEFLATE encoding or decoding failed.
     sizeMismatch,   /// Compressed or expanded length disagrees with the stream.
     crcMismatch     /// Decoded bytes have the wrong CRC-32.
 }
